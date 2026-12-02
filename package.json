@@ -4,9 +4,9 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port 5173 --host 127.0.0.1",
+    "dev": "vite --port 5173 --host",
     "build": "vite build",
-    "preview": "vite preview --port 5173 --host 127.0.0.1",
+    "preview": "vite preview --port 5173 --host",
     "build:models": "node scripts/build-models.mjs"
   },
   "dependencies": {

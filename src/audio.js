@@ -393,5 +393,44 @@ export class AudioEngine {
       osc.stop(t + idx * 0.09 + 0.45);
     });
   }
+
+  playConductorSpeak() {
+    if (this.muted || !this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    // Deep cosmic sub-harmonic resonance + eerie spectral harmonic minor shimmer
+    const drone = this.ctx.createOscillator();
+    const dFilter = this.ctx.createBiquadFilter();
+    const dGain = this.ctx.createGain();
+    drone.type = 'sawtooth';
+    drone.frequency.setValueAtTime(73.42, t); // D2
+    drone.frequency.exponentialRampToValueAtTime(55.0, t + 0.62); // A1
+    dFilter.type = 'lowpass';
+    dFilter.frequency.setValueAtTime(260, t);
+    dFilter.frequency.exponentialRampToValueAtTime(110, t + 0.62);
+    dGain.gain.setValueAtTime(0.0001, t);
+    dGain.gain.linearRampToValueAtTime(0.14, t + 0.06);
+    dGain.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
+    drone.connect(dFilter);
+    dFilter.connect(dGain);
+    dGain.connect(this.ctx.destination);
+    drone.start(t);
+    drone.stop(t + 0.68);
+
+    [293.66, 349.23, 554.37].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      const start = t + idx * 0.07;
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.045 / (idx * 0.5 + 1), start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0008, start + 0.72);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.75);
+    });
+  }
 }
 

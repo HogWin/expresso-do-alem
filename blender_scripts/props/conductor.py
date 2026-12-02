@@ -12,8 +12,8 @@ Eldritch / Cosmic Entity inhabiting an aristocratic 1920s Orient Express uniform
 Named hierarchy preserved for scene3d.js real-time animations:
   - 'Head_Root' at local Three.js (0.0, 1.94, 0.05)
   - 'CosmicHalo_Outer' & 'CosmicHalo_Inner' under 'Head_Root'
-  - 'RightHand_Root' at local Three.js (-0.60, 0.44, 0.72)
-  - 'LeftHand_Root' at local Three.js (0.60, 0.50, 0.70)
+  - 'RightHand_Root' at local Three.js (-0.60, 0.44, 0.64)
+  - 'LeftHand_Root' at local Three.js (0.60, 0.50, 0.62)
 """
 
 import math
@@ -39,15 +39,15 @@ def t3(x: float, y: float, z: float) -> tuple[float, float, float]:
     return (x, -z, y)
 
 
-def make_void_material(name: str):
-    """Zero-reflectance abyssal cosmic void material so light never washes out the shadow form."""
-    mat = make_pbr_material(name, color=(0.004, 0.003, 0.010, 1.0), metallic=0.0, roughness=1.0)
+def make_shadow_cloth_material(name: str, color=(0.008, 0.007, 0.010, 1.0), roughness: float = 0.97, metallic: float = 0.02, specular: float = 0.03, alpha: float = 1.0):
+    """Ultra-matte soot/shadow material that drinks light like a faded memory rather than glossy plastic."""
+    mat = make_pbr_material(name, color=color, metallic=metallic, roughness=roughness, alpha=alpha)
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     if bsdf:
         if "Specular IOR Level" in bsdf.inputs:
-            bsdf.inputs["Specular IOR Level"].default_value = 0.0
+            bsdf.inputs["Specular IOR Level"].default_value = specular
         elif "Specular" in bsdf.inputs:
-            bsdf.inputs["Specular"].default_value = 0.0
+            bsdf.inputs["Specular"].default_value = specular
     return mat
 
 
@@ -447,101 +447,122 @@ def create_tailored_torso(name: str, mat):
     return obj
 
 
-def create_spectral_coat_vortex(coat_mat, void_mat, nebula_mat):
-    """Build a legless phantom greatcoat skirt dissolving into a swirling cosmic void vortex."""
-    # 1. Outer Tattered Billowing Greatcoat Tails (flares from cinched waist y=0.52 and dissolves into 7 points!)
-    mesh = bpy.data.meshes.new("Ghost_CoatSkirt")
-    obj = bpy.data.objects.new("Ghost_CoatSkirt", mesh)
+def create_spectral_coat_vortex(shroud_mat, void_mat, wisp_mat):
+    """Build a continuous, legless shadow-coat shroud that frays and dissolves into smoke & forgotten memory."""
+    mesh = bpy.data.meshes.new("Ghost_ShadowShroud")
+    obj = bpy.data.objects.new("Ghost_ShadowShroud", mesh)
     bpy.context.collection.objects.link(obj)
+    assign_material(obj, shroud_mat)
 
     bm = bmesh.new()
-    segs = 56
-    v_steps = 22
+    color_layer = bm.loops.layers.color.new("Col")
+    segs = 60
+    v_steps = 28
     n = 2.5
 
-    outer_rings = []
-    inner_rings = []
+    rings = []
+    ring_alphas = []
     for iv in range(v_steps + 1):
-        v = iv / v_steps  # 0 at waist (y=0.52) -> 1 at tattered tips
-        # Billows outward at hips, then tapers & curls forward into open booth air!
-        flare = math.sin(v * math.pi * 0.62)
-        taper = max(0.06, 1.0 - (v ** 1.65) * 0.92)
-        wx = (0.42 + 0.25 * flare) * taper
-        dz = (0.24 + 0.16 * flare) * taper
+        v = iv / v_steps  # 0 at waist (y=0.55) -> 1 at dissolved shadow tips
+        # Subtle natural coat drape from waist, gently narrowing and curling forward into smoke
+        flare = math.sin(v * math.pi * 0.45) * 0.12
+        taper = max(0.10, 1.0 - (v ** 1.35) * 0.84)
+        wx = (0.425 + flare) * taper
+        dz = (0.245 + flare * 0.65) * taper
 
-        # Drift forward (+Z) below seat height so it floats cleanly in front of the banquette!
-        cz_drift = 0.28 * (v ** 1.35)
-        cx_swirl = 0.05 * math.sin(v * 3.6)
+        cz_drift = 0.44 * (v ** 1.12)
+        cx_swirl = 0.03 * math.sin(v * 2.8)
 
-        o_ring = []
-        i_ring = []
+        ring = []
+        row_a = []
         for i in range(segs):
             ang = (2.0 * math.pi * i) / segs
-            ca, sa = math.cos(ang), math.sin(ang)
-            # 7 jagged spectral tail points at lower hem + open front coat split
-            tatter = (v ** 1.5) * (0.18 * math.sin(7.0 * ang + v * 1.8) + 0.08 * math.cos(3.0 * ang - 0.6))
-            y = 0.52 - v * 1.42 + tatter
+            # Organic frayed shadow-smoke tongues (irregular lengths, not uniform teeth)
+            fray = (v ** 1.4) * (
+                0.13 * math.sin(5.0 * ang + v * 1.4)
+                + 0.09 * math.cos(8.0 * ang - v * 2.1)
+                + 0.05 * math.sin(13.0 * ang + 0.7)
+            )
+            y = 0.55 - v * 1.38 + fray
 
-            # Subtle twist along the ghostly vortex
-            ang_tw = ang + (v ** 1.6) * 0.45
+            ang_tw = ang + (v ** 1.5) * 0.22
             ca_t, sa_t = math.cos(ang_tw), math.sin(ang_tw)
+            dz_eff = dz * (0.82 if (sa_t < 0 and v > 0.22) else 1.0)
+
             rx = cx_swirl + wx * (abs(ca_t) ** (2.0 / n)) * (1.0 if ca_t >= 0 else -1.0)
-            rz = cz_drift + dz * (abs(sa_t) ** (2.0 / n)) * (1.0 if sa_t >= 0 else -1.0)
+            rz = cz_drift + dz_eff * (abs(sa_t) ** (2.0 / n)) * (1.0 if sa_t >= 0 else -1.0)
 
-            thick = 0.022 * (1.0 - v * 0.65)
-            ix = cx_swirl + max(0.02, wx - thick) * (abs(ca_t) ** (2.0 / n)) * (1.0 if ca_t >= 0 else -1.0)
-            iz = cz_drift + max(0.02, dz - thick) * (abs(sa_t) ** (2.0 / n)) * (1.0 if sa_t >= 0 else -1.0)
+            ring.append(bm.verts.new(t3(rx, y, rz)))
 
-            o_ring.append(bm.verts.new(t3(rx, y, rz)))
-            i_ring.append(bm.verts.new(t3(ix, y + 0.005, iz)))
-        outer_rings.append(o_ring)
-        inner_rings.append(i_ring)
+            # Smooth vertex alpha fade: solid dark shadow at waist -> wispy transparent smoke at bottom
+            wisp_mod = 0.5 + 0.5 * math.sin(5.0 * ang + v * 1.4)
+            fade = max(0.0, 1.0 - (v ** 1.15) * (1.18 - 0.22 * wisp_mod))
+            if v < 0.08:
+                fade = 1.0
+            row_a.append(min(1.0, fade))
+
+        rings.append(ring)
+        ring_alphas.append(row_a)
 
     for iv in range(v_steps):
-        oa, ob = outer_rings[iv], outer_rings[iv + 1]
-        ia, ib = inner_rings[iv], inner_rings[iv + 1]
+        ra, rb = rings[iv], rings[iv + 1]
+        aa, ab = ring_alphas[iv], ring_alphas[iv + 1]
         for i in range(segs):
             ni = (i + 1) % segs
-            bm.faces.new((oa[i], oa[ni], ob[ni], ob[i]))
-            bm.faces.new((ia[ni], ia[i], ib[i], ib[ni]))
-
-    # Stitch top waist rim & bottom tattered hem
-    for i in range(segs):
-        ni = (i + 1) % segs
-        bm.faces.new((inner_rings[0][i], outer_rings[0][i], outer_rings[0][ni], inner_rings[0][ni]))
-        bm.faces.new((outer_rings[-1][i], inner_rings[-1][i], inner_rings[-1][ni], outer_rings[-1][ni]))
+            face = bm.faces.new((ra[i], ra[ni], rb[ni], rb[i]))
+            alphas = (aa[i], aa[ni], ab[ni], ab[i])
+            for loop, a_val in zip(face.loops, alphas):
+                loop[color_layer] = (0.006, 0.005, 0.008, a_val)
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(mesh)
     bm.free()
     set_smooth(obj)
-    assign_material(obj, coat_mat)
 
-    # 2. Inner Abyssal Shadow Funnel & Swirling Nebula Tendrils (no legs — pure cosmic mist!)
+    # Hook BOTH vertex Color and Alpha into Principled BSDF so glTF 2.0 exports COLOR_0 (RGBA) + BLEND cleanly!
+    nt = shroud_mat.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    if bsdf and "Alpha" in bsdf.inputs:
+        vc_node = nt.nodes.new("ShaderNodeVertexColor")
+        vc_node.layer_name = "Col"
+        nt.links.new(vc_node.outputs["Color"], bsdf.inputs["Base Color"])
+        nt.links.new(vc_node.outputs["Alpha"], bsdf.inputs["Alpha"])
+
+    # Inner deep-shadow core so the upper coat waist never looks hollow from steep angles
     void_pts = [
-        (0.0, 0.48, 0.0, 1.0),
-        (0.02, 0.14, 0.08, 0.78),
-        (-0.03, -0.26, 0.18, 0.48),
-        (0.04, -0.66, 0.25, 0.22),
-        (0.0, -1.06, 0.28, 0.03),
+        (0.0, 0.50, 0.0, 1.0),
+        (0.01, 0.20, 0.09, 0.80),
+        (-0.01, -0.12, 0.20, 0.45),
+        (0.0, -0.42, 0.30, 0.08),
     ]
-    create_tube_curve("Ghost_AbyssCore", void_pts, radius=0.30, mat=void_mat)
+    create_tube_curve("Shadow_InnerCore", void_pts, radius=0.20, mat=void_mat)
 
-    # 6 Spiralling Cosmic Nebula Ribbons trailing beneath the tattered coat-tails
-    for t_idx in range(6):
-        base_ang = (2.0 * math.pi * t_idx) / 6.0
+    # 8 Wispy Dark Soot/Smoke Filaments curling softly inside the fading hem (zero neon!)
+    for t_idx in range(8):
+        base_ang = (2.0 * math.pi * t_idx) / 8.0
         tendril_pts = []
         for s_i in range(6):
             sv = s_i / 5.0
-            ang_s = base_ang + sv * 1.65
-            rad_ring = (0.30 * (1.0 - sv * 0.78))
-            tx = math.cos(ang_s) * rad_ring * 1.15
-            tz = 0.26 * (sv ** 1.3) + math.sin(ang_s) * rad_ring * 0.85
-            ty = 0.18 - sv * 1.26 - (t_idx % 2) * 0.08
-            r_scale = max(0.08, 1.0 - sv * 0.88)
+            ang_s = base_ang + sv * 1.15 * (1 if t_idx % 2 == 0 else -1)
+            rad_ring = 0.30 * (1.0 - sv * 0.72)
+            tx = math.cos(ang_s) * rad_ring * 1.05
+            tz = 0.12 + 0.34 * (sv ** 1.1) + math.sin(ang_s) * rad_ring * 0.65
+            ty = 0.24 - sv * 1.08 - (t_idx % 3) * 0.06
+            r_scale = max(0.04, (1.0 - sv * 0.94))
             tendril_pts.append((tx, ty, tz, r_scale))
-        mat_use = nebula_mat if t_idx % 2 == 0 else void_mat
-        create_tube_curve(f"Ghost_CosmicTendril_{t_idx}", tendril_pts, radius=0.055, mat=mat_use)
+        w_obj = create_tube_curve(f"Ghost_ShadowShroud_Wisp_{t_idx}", tendril_pts, radius=0.042, mat=wisp_mat)
+        # Add fading vertex alpha to wisps as well
+        bm_w = bmesh.new()
+        bm_w.from_mesh(w_obj.data)
+        cl_w = bm_w.loops.layers.color.new("Col")
+        for f in bm_w.faces:
+            for lp in f.loops:
+                # Blender Z is Three.js Y
+                vy = lp.vert.co.z
+                fa = max(0.0, min(0.85, (vy - (-0.88)) / 1.10))
+                lp[cl_w] = (0.010, 0.009, 0.012, fa)
+        bm_w.to_mesh(w_obj.data)
+        bm_w.free()
 
 
 def create_conformal_patch(name: str, quad_xy_grid, z_offset_front: float, thickness: float, mat):
@@ -578,7 +599,7 @@ def create_conformal_patch(name: str, quad_xy_grid, z_offset_front: float, thick
         bm.faces.new((front_v[-1][c], back_v[-1][c], back_v[-1][c + 1], front_v[-1][c + 1]))
     for r in range(rows - 1):
         bm.faces.new((front_v[r][0], back_v[r][0], back_v[r + 1][0], front_v[r + 1][0]))
-        bm.faces.new((back_v[r][-1], front_v[r][-1], front_v[r + 1][-1], front_v[r + 1][-1]))
+        bm.faces.new((back_v[r][-1], front_v[r][-1], front_v[r + 1][-1], back_v[r + 1][-1]))
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(mesh)
@@ -644,65 +665,84 @@ def build():
     reset_scene()
 
     # =========================================================================
-    # Materials — Cosmic Entity / Aristocratic 1920s Ghost Conductor Palette
+    # Materials — Living Shadow & Vague Forgotten Memory Palette (1920s Soot, Ash & Oxidized Time)
     # =========================================================================
-    coat_wool = make_pbr_material("Conductor_CoatWool", color=(0.028, 0.022, 0.048), metallic=0.06, roughness=0.80)
-    coat_velvet = make_pbr_material("Conductor_CollarVelvet", color=(0.088, 0.016, 0.036), metallic=0.04, roughness=0.74)
-    vest_brocade = make_pbr_material("Conductor_Vest", color=(0.055, 0.018, 0.032), metallic=0.12, roughness=0.66)
-    brass = make_pbr_material("Conductor_Brass", color=(0.88, 0.68, 0.30), metallic=0.92, roughness=0.22)
-    brass_aged = make_pbr_material("Conductor_BrassAged", color=(0.52, 0.37, 0.15), metallic=0.86, roughness=0.36)
-    dark_steel = make_pbr_material("Puncher_DarkSteel", color=(0.14, 0.13, 0.17), metallic=0.86, roughness=0.32)
-    visor_gloss = make_pbr_material("Cap_GlossVisor", color=(0.012, 0.010, 0.020), metallic=0.18, roughness=0.14)
-    glove_leather = make_pbr_material("Glove_CharcoalLeather", color=(0.046, 0.040, 0.062), metallic=0.08, roughness=0.56)
-    void_shadow = make_void_material("Abyssal_FaceShadow")
+    coat_wool = make_shadow_cloth_material("Conductor_CoatWool", color=(0.008, 0.007, 0.010, 1.0), roughness=0.97, metallic=0.02, specular=0.035)
+    shroud_smoke = make_shadow_cloth_material("Conductor_ShadowShroud", color=(0.006, 0.005, 0.008, 1.0), roughness=0.99, metallic=0.0, specular=0.01, alpha=0.96)
+    coat_velvet = make_shadow_cloth_material("Conductor_CollarVelvet", color=(0.022, 0.011, 0.015, 1.0), roughness=0.94, metallic=0.02, specular=0.04)
+    vest_brocade = make_shadow_cloth_material("Conductor_Vest", color=(0.015, 0.010, 0.013, 1.0), roughness=0.95, metallic=0.04, specular=0.04)
+    brass = make_pbr_material("Conductor_TarnishedBronze", color=(0.28, 0.21, 0.12), metallic=0.68, roughness=0.56)
+    brass_aged = make_pbr_material("Conductor_AshBronze", color=(0.16, 0.12, 0.08), metallic=0.58, roughness=0.68)
+    dark_steel = make_pbr_material("Puncher_DarkSteel", color=(0.06, 0.055, 0.065), metallic=0.72, roughness=0.54)
+    visor_gloss = make_shadow_cloth_material("Cap_ShadowVisor", color=(0.005, 0.004, 0.007, 1.0), roughness=0.42, metallic=0.08, specular=0.12)
+    glove_leather = make_shadow_cloth_material("Glove_ShadowSoot", color=(0.010, 0.009, 0.013, 1.0), roughness=0.92, metallic=0.02, specular=0.04)
+    void_shadow = make_shadow_cloth_material("Abyssal_FaceShadow", color=(0.002, 0.002, 0.003, 1.0), roughness=1.0, metallic=0.0, specular=0.0)
 
-    cosmic_nebula = make_pbr_material(
-        "Cosmic_NebulaTendril",
-        color=(0.08, 0.14, 0.28),
-        metallic=0.10,
-        roughness=0.38,
-        emission=(0.14, 0.30, 0.62),
-        emission_strength=1.15,
+    # Faint, dusty forgotten-memory materials (no neon!)
+    faint_memory_smoke = make_shadow_cloth_material(
+        "Memory_AshWisp",
+        color=(0.012, 0.010, 0.014, 1.0),
+        roughness=1.0,
+        metallic=0.0,
+        specular=0.0,
+        alpha=0.72,
+    )
+    nt_w = faint_memory_smoke.node_tree
+    bsdf_w = nt_w.nodes.get("Principled BSDF")
+    if bsdf_w and "Alpha" in bsdf_w.inputs:
+        vc_w = nt_w.nodes.new("ShaderNodeVertexColor")
+        vc_w.layer_name = "Col"
+        nt_w.links.new(vc_w.outputs["Color"], bsdf_w.inputs["Base Color"])
+        nt_w.links.new(vc_w.outputs["Alpha"], bsdf_w.inputs["Alpha"])
+
+    faint_clock_relic = make_pbr_material(
+        "Forgotten_ClockRelic",
+        color=(0.20, 0.16, 0.10),
+        metallic=0.55,
+        roughness=0.64,
+        emission=(0.22, 0.16, 0.08),
+        emission_strength=0.28,
+        alpha=0.46,
     )
     astral_star = make_pbr_material(
-        "Cosmic_StarMote",
-        color=(0.82, 0.94, 1.0),
-        metallic=0.0,
-        roughness=0.10,
-        emission=(0.72, 0.88, 1.0),
-        emission_strength=3.2,
+        "Memory_FadingEmber",
+        color=(0.58, 0.48, 0.34),
+        metallic=0.15,
+        roughness=0.45,
+        emission=(0.65, 0.50, 0.28),
+        emission_strength=0.85,
     )
     astral_gold = make_pbr_material(
-        "Cosmic_AstralGold",
-        color=(1.0, 0.84, 0.44),
-        metallic=0.75,
-        roughness=0.18,
-        emission=(0.98, 0.72, 0.26),
-        emission_strength=1.85,
+        "Memory_TarnishedGold",
+        color=(0.32, 0.24, 0.14),
+        metallic=0.62,
+        roughness=0.52,
+        emission=(0.28, 0.20, 0.09),
+        emission_strength=0.35,
     )
     eye_glow = make_pbr_material(
         "Conductor_AmberEye",
-        color=(1.0, 0.88, 0.52),
+        color=(0.94, 0.78, 0.48),
         metallic=0.0,
-        roughness=0.14,
-        emission=(1.0, 0.80, 0.32),
-        emission_strength=3.0,
+        roughness=0.22,
+        emission=(0.92, 0.70, 0.34),
+        emission_strength=2.1,
     )
     eye_ring_glow = make_pbr_material(
         "Conductor_AmberIris",
-        color=(0.95, 0.64, 0.22),
+        color=(0.72, 0.48, 0.20),
         metallic=0.0,
-        roughness=0.20,
-        emission=(0.94, 0.52, 0.14),
-        emission_strength=2.0,
+        roughness=0.30,
+        emission=(0.68, 0.40, 0.14),
+        emission_strength=1.25,
     )
     soul_gem = make_pbr_material(
-        "Soul_RubyAmber",
-        color=(0.95, 0.34, 0.20),
-        metallic=0.1,
-        roughness=0.15,
-        emission=(0.96, 0.30, 0.14),
-        emission_strength=2.3,
+        "Soul_DimEmber",
+        color=(0.48, 0.20, 0.12),
+        metallic=0.2,
+        roughness=0.40,
+        emission=(0.55, 0.20, 0.10),
+        emission_strength=0.95,
     )
 
     # =========================================================================
@@ -710,27 +750,13 @@ def build():
     # =========================================================================
     create_tailored_torso("Coat_Torso", coat_wool)
 
-    # Cinched Velvet & Brass Art Deco Officer Belt at the Phantom Waist (y = 0.53)
-    add_torus("Coat_WaistSash", (0.0, 0.53, 0.0), 0.422, 0.026, coat_velvet, axis="Y", scale_xy=(1.0, 0.59))
-    buckle_z = torso_front_z(0.0, 0.53) + 0.026
-    add_box("Coat_BeltBuckleOuter", (0.0, 0.53, buckle_z), (0.13, 0.085, 0.022), brass, bevel=0.006)
-    add_sphere("Coat_BeltBuckleGem", (0.0, 0.53, buckle_z + 0.012), (0.028, 0.028, 0.014), astral_star, segments=14, rings=10)
+    # Cinched Worn Belt at the Shadow Waist (y = 0.53)
+    add_torus("Coat_WaistSash", (0.0, 0.53, 0.0), 0.422, 0.022, coat_velvet, axis="Y", scale_xy=(1.0, 0.59))
+    buckle_z = torso_front_z(0.0, 0.53) + 0.022
+    add_box("Coat_BeltBuckleOuter", (0.0, 0.53, buckle_z), (0.11, 0.072, 0.018), brass_aged, bevel=0.005)
 
-    # Legless Spectral Greatcoat Vortex & Swirling Nebula Tendrils + Twinkling Void Star-Motes!
-    create_spectral_coat_vortex(coat_wool, void_shadow, cosmic_nebula)
-    star_coords_tail = [
-        (-0.14, 0.10, 0.18, 0.013),
-        (0.16, -0.04, 0.22, 0.015),
-        (-0.08, -0.22, 0.26, 0.012),
-        (0.12, -0.38, 0.29, 0.016),
-        (-0.15, -0.52, 0.26, 0.011),
-        (0.05, -0.68, 0.31, 0.014),
-        (-0.06, -0.84, 0.30, 0.012),
-        (0.02, -0.98, 0.30, 0.010),
-    ]
-    for s_i, (sx_m, sy_m, sz_m, sr_m) in enumerate(star_coords_tail):
-        mat_s = astral_star if s_i % 2 == 0 else astral_gold
-        add_sphere(f"Tail_StarMote_{s_i}", (sx_m, sy_m, sz_m), (sr_m, sr_m, sr_m), mat_s, segments=10, rings=8)
+    # Legless Dissolving Shadow-Coat Shroud & Soot Wisps (no neon tubes or bright dots!)
+    create_spectral_coat_vortex(shroud_smoke, void_shadow, faint_memory_smoke)
 
     # Layer 1: Inner Waistcoat V-Front (+0.014 proud of Coat_Torso)
     vest_grid = []
@@ -815,24 +841,52 @@ def build():
 
     # Layer 8: Grand Gold-Fringed Shoulder Epaulettes + Heroic Proportional Arms!
     for side, sx in [("L", -1), ("R", 1)]:
-        ex, ey, ez = sx * 0.57, 1.635, 0.01
-        ep_tilt = (0.0, 0.0, sx * -0.16)
-        add_box(f"Epaulette_Board_{side}", (ex, ey, ez), (0.44, 0.038, 0.21), coat_velvet, bevel=0.010, rot_t3=ep_tilt)
-        add_box(f"Epaulette_GoldRim_{side}", (ex, ey + 0.018, ez), (0.46, 0.022, 0.23), brass, bevel=0.006, rot_t3=ep_tilt)
-        add_cyl(f"Epaulette_InnerBtn_{side}", (sx * 0.38, ey + 0.055, ez), 0.024, 0.022, brass, vertices=14, axis="Y")
+        ex, ey, ez = sx * 0.61, 1.63, 0.015
+        ep_tilt = (0.0, 0.0, sx * -0.18)
+        add_box(f"Epaulette_Board_{side}", (ex, ey, ez), (0.48, 0.040, 0.23), coat_velvet, bevel=0.012, rot_t3=ep_tilt)
+        add_box(f"Epaulette_GoldRim_{side}", (ex, ey + 0.018, ez), (0.50, 0.022, 0.25), brass, bevel=0.006, rot_t3=ep_tilt)
+        add_cyl(f"Epaulette_InnerBtn_{side}", (sx * 0.40, ey + 0.056, ez), 0.024, 0.022, brass, vertices=14, axis="Y")
         for f_idx in range(-3, 4):
-            fz = ez + f_idx * 0.028
+            fz = ez + f_idx * 0.030
             add_cyl(
                 f"Epaulette_Fringe_{side}_{f_idx}",
-                (sx * 0.79, ey - 0.052, fz),
-                0.011,
-                0.082,
+                (sx * 0.84, ey - 0.058, fz),
+                0.012,
+                0.095,
                 brass_aged,
                 vertices=8,
                 axis="Y",
             )
 
     # Sculpted Proportional Arms: Broad Deltoids -> Outward Elbows (clear negative space!) -> Flared Velvet Cuffs!
+    def add_aligned_cuff_rings(prefix: str, end_pos, end_tan, end_r: float):
+        quat = end_tan.to_track_quat("Z", "Y")
+        bpy.ops.mesh.primitive_torus_add(
+            major_segments=32,
+            minor_segments=12,
+            major_radius=end_r * 1.01,
+            minor_radius=0.022,
+            location=end_pos - end_tan * 0.014,
+        )
+        cuff_v = bpy.context.active_object
+        cuff_v.name = f"{prefix}_Velvet"
+        cuff_v.rotation_euler = quat.to_euler()
+        set_smooth(cuff_v)
+        assign_material(cuff_v, coat_velvet)
+
+        bpy.ops.mesh.primitive_torus_add(
+            major_segments=32,
+            minor_segments=12,
+            major_radius=end_r * 1.03,
+            minor_radius=0.011,
+            location=end_pos - end_tan * 0.046,
+        )
+        cuff_g = bpy.context.active_object
+        cuff_g.name = f"{prefix}_Gold"
+        cuff_g.rotation_euler = quat.to_euler()
+        set_smooth(cuff_g)
+        assign_material(cuff_g, brass)
+
     add_sphere("Coat_Deltoid_R", (-0.71, 1.49, 0.02), (0.175, 0.185, 0.175), coat_wool, segments=22, rings=14)
     _, r_pos, r_tan, _, _, r_rad = create_smooth_sleeve(
         "Coat_Sleeve_R",
@@ -840,31 +894,28 @@ def build():
             (-0.67, 1.49, 0.02, 0.168),
             (-0.83, 1.24, 0.07, 0.154),
             (-0.92, 0.94, 0.16, 0.138),
-            (-0.83, 0.72, 0.36, 0.144),
-            (-0.70, 0.56, 0.54, 0.164),
+            (-0.82, 0.72, 0.32, 0.144),
+            (-0.68, 0.55, 0.48, 0.164),
         ],
         mat=coat_wool,
         void_mat=void_shadow,
     )
-    # Velvet & Gold Turnback Cuff Trim on Right Sleeve End
-    add_torus("Sleeve_CuffGold_R", (-0.725, 0.595, 0.505), 0.162, 0.012, brass, axis="Z", rot_t3=(0.56, 0.52, 0.0))
-    add_torus("Sleeve_CuffVelvet_R", (-0.705, 0.568, 0.532), 0.165, 0.020, coat_velvet, axis="Z", rot_t3=(0.56, 0.52, 0.0))
+    add_aligned_cuff_rings("Sleeve_Cuff_R", r_pos, r_tan, r_rad)
 
     add_sphere("Coat_Deltoid_L", (0.71, 1.49, 0.02), (0.175, 0.185, 0.175), coat_wool, segments=22, rings=14)
-    create_smooth_sleeve(
+    _, l_pos, l_tan, _, _, l_rad = create_smooth_sleeve(
         "Coat_Sleeve_L",
         [
             (0.67, 1.49, 0.02, 0.168),
             (0.83, 1.24, 0.07, 0.154),
             (0.92, 0.94, 0.16, 0.138),
-            (0.83, 0.74, 0.35, 0.144),
-            (0.70, 0.60, 0.52, 0.164),
+            (0.82, 0.75, 0.31, 0.144),
+            (0.68, 0.60, 0.46, 0.164),
         ],
         mat=coat_wool,
         void_mat=void_shadow,
     )
-    add_torus("Sleeve_CuffGold_L", (0.725, 0.635, 0.485), 0.162, 0.012, brass, axis="Z", rot_t3=(0.54, -0.52, 0.0))
-    add_torus("Sleeve_CuffVelvet_L", (0.705, 0.608, 0.512), 0.165, 0.020, coat_velvet, axis="Z", rot_t3=(0.54, -0.52, 0.0))
+    add_aligned_cuff_rings("Sleeve_Cuff_L", l_pos, l_tan, l_rad)
 
     # =========================================================================
     # 2. SHROUDED COSMIC HEAD, ASTROLABE ECLIPSE HALO & EYES ('Head_Root')
@@ -885,65 +936,58 @@ def build():
     ]
     create_lathe("Head_ShadowVoid", face_profile, (0.0, 0.0, -0.03), void_shadow, segments=28, scale_xy=(0.94, 1.02), parent=head_root)
 
-    # Tiny Constellation Star-Motes glimmering deep inside his abyssal face shadow!
-    face_stars = [
-        (-0.21, 0.05, 0.21, 0.008),
-        (0.22, 0.04, 0.20, 0.008),
-        (0.0, 0.07, 0.29, 0.007),
-        (-0.07, -0.09, 0.26, 0.007),
-        (0.08, -0.08, 0.26, 0.007),
-    ]
-    for fs_i, (fx, fy, fz, fr) in enumerate(face_stars):
-        add_sphere(f"Face_StarMote_{fs_i}", (fx, fy, fz), (fr, fr, fr), astral_star, segments=8, rings=6, parent=head_root)
-
-    # Hypnotic Concentric Glowing Cosmic Eyes + Four-Point Star Pupil!
+    # Pure Abyssal Shadow Face (no polka-dot stars — only hypnotic pale-amber eyes peering out of darkness!)
     for side, sx in [("L", -1), ("R", 1)]:
         ex, ey, ez = sx * 0.132, -0.012, 0.302
         ey_rot = (0.0, sx * -0.18, sx * -0.06)
-        add_cyl(f"Eye_IrisCore_{side}", (ex, ey, ez), 0.058, 0.010, eye_glow, vertices=24, axis="Z", rot_t3=ey_rot, parent=head_root)
-        add_torus(f"Eye_OuterRing_{side}", (ex, ey, ez + 0.007), 0.070, 0.011, eye_ring_glow, axis="Z", rot_t3=ey_rot, parent=head_root)
-        add_torus(f"Eye_InnerRing_{side}", (ex, ey, ez + 0.010), 0.034, 0.0045, astral_star, axis="Z", rot_t3=ey_rot, parent=head_root)
-        add_box(f"Eye_PupilV_{side}", (ex, ey, ez + 0.014), (0.015, 0.056, 0.008), void_shadow, bevel=0.003, rot_t3=ey_rot, parent=head_root)
-        add_box(f"Eye_PupilH_{side}", (ex, ey, ez + 0.014), (0.036, 0.010, 0.008), void_shadow, bevel=0.002, rot_t3=ey_rot, parent=head_root)
+        add_cyl(f"Eye_IrisCore_{side}", (ex, ey, ez), 0.054, 0.010, eye_glow, vertices=24, axis="Z", rot_t3=ey_rot, parent=head_root)
+        add_torus(f"Eye_OuterRing_{side}", (ex, ey, ez + 0.007), 0.068, 0.010, eye_ring_glow, axis="Z", rot_t3=ey_rot, parent=head_root)
+        add_box(f"Eye_PupilV_{side}", (ex, ey, ez + 0.014), (0.015, 0.054, 0.008), void_shadow, bevel=0.003, rot_t3=ey_rot, parent=head_root)
+        add_box(f"Eye_PupilH_{side}", (ex, ey, ez + 0.014), (0.032, 0.009, 0.008), void_shadow, bevel=0.002, rot_t3=ey_rot, parent=head_root)
 
-    # --- Rotating Celestial Astrolabe / Eclipse Halo Rings behind his Head! ---
+    # --- Faint, Broken Station-Clock / Forgotten-Time Fragments hovering dimly behind his Head! ---
     halo_outer = bpy.data.objects.new("CosmicHalo_Outer", None)
     halo_outer.parent = head_root
-    halo_outer.location = t3(0.0, 0.10, -0.24)
+    halo_outer.location = t3(0.0, 0.10, -0.26)
     bpy.context.collection.objects.link(halo_outer)
 
-    add_torus("Halo_OuterRing", (0.0, 0.0, 0.0), 0.68, 0.011, brass, axis="Z", parent=halo_outer)
-    add_torus("Halo_OuterFine", (0.0, 0.0, -0.005), 0.74, 0.005, brass_aged, axis="Z", parent=halo_outer)
-    for h_i in range(8):
-        ang_h = (2.0 * math.pi * h_i) / 8.0
-        ray_l = 0.14 if h_i % 2 == 0 else 0.08
+    # Broken/incomplete oxidized clock-dial arcs (4 discontinuous memory fragments rather than a bright wheel)
+    for arc_idx, (a0_deg, a1_deg) in enumerate([(18, 72), (108, 164), (204, 248), (295, 342)]):
+        arc_pts = []
+        for s in range(9):
+            ang_a = math.radians(a0_deg + (a1_deg - a0_deg) * (s / 8.0))
+            arc_pts.append((math.cos(ang_a) * 0.68, math.sin(ang_a) * 0.68, 0.0))
+        create_tube_curve(f"ClockRelic_OuterArc_{arc_idx}", arc_pts, radius=0.010, mat=faint_clock_relic, parent=halo_outer)
+
+    for h_i in (0, 2, 3, 6, 8, 9, 11):  # Missing hour ticks — eroded by time!
+        ang_h = (2.0 * math.pi * h_i) / 12.0
+        ray_l = 0.11 if h_i % 3 == 0 else 0.065
         hx = math.cos(ang_h) * (0.68 + ray_l * 0.5)
         hy = math.sin(ang_h) * (0.68 + ray_l * 0.5)
         add_box(
-            f"Halo_Ray_{h_i}",
+            f"ClockRelic_Tick_{h_i}",
             (hx, hy, 0.0),
-            (ray_l, 0.014, 0.010),
-            astral_gold if h_i % 2 == 0 else brass,
+            (ray_l, 0.012 if h_i % 3 == 0 else 0.008, 0.008),
+            faint_clock_relic,
             bevel=0.002,
             rot_t3=(0.0, 0.0, ang_h),
             parent=halo_outer,
         )
-        if h_i % 2 == 1:
-            sx_h = math.cos(ang_h) * 0.74
-            sy_h = math.sin(ang_h) * 0.74
-            add_sphere(f"Halo_StarNode_{h_i}", (sx_h, sy_h, 0.004), (0.018, 0.018, 0.018), astral_star, segments=10, rings=8, parent=halo_outer)
 
     halo_inner = bpy.data.objects.new("CosmicHalo_Inner", None)
     halo_inner.parent = head_root
-    halo_inner.location = t3(0.0, 0.10, -0.20)
+    halo_inner.location = t3(0.0, 0.10, -0.22)
     bpy.context.collection.objects.link(halo_inner)
 
-    add_torus("Halo_InnerRing", (0.0, 0.0, 0.0), 0.52, 0.0085, astral_gold, axis="Z", parent=halo_inner)
-    for c_i in range(4):
-        ang_c = (2.0 * math.pi * c_i) / 4.0 + math.pi * 0.25
-        cx_h = math.cos(ang_c) * 0.52
-        cy_h = math.sin(ang_c) * 0.52
-        add_sphere(f"Halo_InnerPearl_{c_i}", (cx_h, cy_h, 0.005), (0.020, 0.020, 0.014), astral_star, segments=10, rings=8, parent=halo_inner)
+    # Two asymmetrical broken antique clock-hands drifting slowly in opposite sense
+    add_box("ClockRelic_MinuteHand", (0.0, 0.27, 0.0), (0.016, 0.54, 0.008), faint_clock_relic, bevel=0.002, parent=halo_inner)
+    add_box("ClockRelic_HourHand", (0.18, -0.10, 0.004), (0.38, 0.020, 0.008), faint_clock_relic, bevel=0.002, rot_t3=(0.0, 0.0, -0.52), parent=halo_inner)
+    for arc_idx, (a0_deg, a1_deg) in enumerate([(40, 130), (215, 315)]):
+        arc_pts = []
+        for s in range(8):
+            ang_a = math.radians(a0_deg + (a1_deg - a0_deg) * (s / 7.0))
+            arc_pts.append((math.cos(ang_a) * 0.52, math.sin(ang_a) * 0.52, 0.0))
+        create_tube_curve(f"ClockRelic_InnerArc_{arc_idx}", arc_pts, radius=0.007, mat=faint_clock_relic, parent=halo_inner)
 
     # --- Unified Tilted 1920s Conductor Cap Group ---
     cap_grp = bpy.data.objects.new("Cap_Group", None)
@@ -1016,14 +1060,18 @@ def build():
     # 3. LEVITATING RIGHT HAND + COSMIC ASTROLABE WRIST + PUNCHER ('RightHand_Root')
     # =========================================================================
     r_hand = bpy.data.objects.new("RightHand_Root", None)
-    r_hand.location = t3(-0.60, 0.44, 0.72)
+    r_hand.location = t3(-0.60, 0.44, 0.64)
     bpy.context.collection.objects.link(r_hand)
 
-    # Orbiting Golden Astrolabe Wrist Rings & Void Star bridging the phantom gap to sleeve!
-    add_torus("RHand_Astrolabe1", (-0.04, 0.05, -0.10), 0.125, 0.008, astral_gold, axis="Z", rot_t3=(0.45, 0.35, 0.0), parent=r_hand)
-    add_torus("RHand_Astrolabe2", (-0.04, 0.05, -0.10), 0.105, 0.006, brass, axis="Z", rot_t3=(-0.25, 0.65, 0.40), parent=r_hand)
-    add_sphere("RHand_VoidWristCore", (-0.03, 0.03, -0.09), (0.036, 0.036, 0.055), cosmic_nebula, segments=14, rings=10, parent=r_hand)
-    add_sphere("RHand_WristStar", (-0.03, 0.03, -0.09), (0.014, 0.014, 0.014), astral_star, segments=10, rings=8, parent=r_hand)
+    # Subtle Shadowy Smoke Tendrils bridging the phantom wrist gap (replaces bright gold rings)
+    for w_i, (wx_o, wy_o) in enumerate([(-0.04, 0.04), (0.01, 0.06), (-0.06, 0.00)]):
+        create_tube_curve(
+            f"RHand_ShadowWristWisp_{w_i}",
+            [(wx_o - 0.04, wy_o + 0.05, -0.15, 0.9), (wx_o, wy_o, -0.07, 0.5), (wx_o * 0.5, wy_o * 0.5, -0.02, 0.2)],
+            radius=0.022,
+            mat=void_shadow,
+            parent=r_hand,
+        )
 
     # Proportional Sculpted Gauntlet Wrist & Palm (1.2x heroic scale!)
     add_cyl("RHand_GloveGauntlet", (-0.01, 0.01, -0.04), 0.098, 0.11, glove_leather, vertices=20, axis="Z", rot_t3=(0.18, 0.18, 0.0), parent=r_hand)
@@ -1067,19 +1115,24 @@ def build():
     # 4. LEVITATING LEFT HAND — CONJURING ASTRAL ORB ('LeftHand_Root')
     # =========================================================================
     l_hand = bpy.data.objects.new("LeftHand_Root", None)
-    l_hand.location = t3(0.60, 0.50, 0.70)
+    l_hand.location = t3(0.60, 0.50, 0.62)
     bpy.context.collection.objects.link(l_hand)
 
-    # Matching Orbiting Golden Astrolabe Wrist Rings & Void Core
-    add_torus("LHand_Astrolabe1", (0.04, 0.05, -0.10), 0.125, 0.008, astral_gold, axis="Z", rot_t3=(0.45, -0.35, 0.0), parent=l_hand)
-    add_torus("LHand_Astrolabe2", (0.04, 0.05, -0.10), 0.105, 0.006, brass, axis="Z", rot_t3=(-0.25, -0.65, -0.40), parent=l_hand)
-    add_sphere("LHand_VoidWristCore", (0.03, 0.03, -0.09), (0.036, 0.036, 0.055), cosmic_nebula, segments=14, rings=10, parent=l_hand)
-    add_sphere("LHand_WristStar", (0.03, 0.03, -0.09), (0.014, 0.014, 0.014), astral_star, segments=10, rings=8, parent=l_hand)
+    # Matching Shadowy Smoke Tendrils bridging the left wrist gap
+    for w_i, (wx_o, wy_o) in enumerate([(0.04, 0.04), (-0.01, 0.06), (0.06, 0.00)]):
+        create_tube_curve(
+            f"LHand_ShadowWristWisp_{w_i}",
+            [(wx_o + 0.04, wy_o + 0.05, -0.15, 0.9), (wx_o, wy_o, -0.07, 0.5), (wx_o * 0.5, wy_o * 0.5, -0.02, 0.2)],
+            radius=0.022,
+            mat=void_shadow,
+            parent=l_hand,
+        )
 
-    # Upturned ExpressiveCosmic Gauntlet & Elongated Fingers cradling an Astral Soul Star!
+    # Upturned Expressive Cosmic Gauntlet & Elongated Fingers cradling an Astral Soul Star!
     hand_pose = bpy.data.objects.new("LHand_PoseGrp", None)
     hand_pose.parent = l_hand
-    hand_pose.rotation_euler = (-0.28, 0.15, -2.55)  # Palm turned gracefully upward-inward!
+    hand_pose.rotation_mode = "YXZ"
+    hand_pose.rotation_euler = (-0.22, 2.55, -0.18)  # Roll around forearm (Blender Y) -> pitch & yaw!
     bpy.context.collection.objects.link(hand_pose)
 
     add_cyl("LHand_GloveGauntlet", (0.0, 0.0, -0.04), 0.096, 0.11, glove_leather, vertices=20, axis="Z", parent=hand_pose)
@@ -1116,10 +1169,17 @@ def build():
     add_box("LHand_Thumb1", (-0.122, -0.052, 0.085), (0.040, 0.036, 0.11), glove_leather, bevel=0.009, rot_t3=(0.42, 0.38, 0.0), parent=hand_pose)
     add_box("LHand_Thumb2", (-0.145, -0.095, 0.155), (0.032, 0.030, 0.09), glove_leather, bevel=0.008, rot_t3=(0.78, 0.22, 0.0), parent=hand_pose)
 
-    # Levitating Cosmic Astral Soul Star & Mini-Orbit Ring floating right above his open Left Palm!
-    add_sphere("LHand_AstralSoulCore", (-0.04, 0.16, 0.12), (0.046, 0.046, 0.046), astral_star, segments=16, rings=12, parent=l_hand)
-    add_torus("LHand_AstralSoulRing1", (-0.04, 0.16, 0.12), 0.095, 0.0055, astral_gold, axis="Y", rot_t3=(0.38, 0.0, 0.28), parent=l_hand)
-    add_torus("LHand_AstralSoulRing2", (-0.04, 0.16, 0.12), 0.078, 0.0045, cosmic_nebula, axis="X", rot_t3=(0.0, 0.42, -0.35), parent=l_hand)
+    # Tarnished Forgotten Pocket-Watch Relic hovering dimly above his upturned Left Palm!
+    soul_orb_grp = bpy.data.objects.new("CosmicSoulOrb", None)
+    soul_orb_grp.parent = l_hand
+    soul_orb_grp.location = t3(-0.03, 0.15, 0.16)
+    bpy.context.collection.objects.link(soul_orb_grp)
+
+    add_cyl("LHand_ForgottenWatchCase", (0.0, 0.0, 0.0), 0.062, 0.018, brass_aged, vertices=24, axis="Y", rot_t3=(0.45, 0.0, 0.22), parent=soul_orb_grp)
+    add_torus("LHand_ForgottenWatchRim", (0.0, 0.0, 0.0), 0.064, 0.007, brass, axis="Y", rot_t3=(0.45, 0.0, 0.22), parent=soul_orb_grp)
+    add_cyl("LHand_ForgottenWatchDial", (0.0, 0.006, 0.0), 0.052, 0.010, void_shadow, vertices=22, axis="Y", rot_t3=(0.45, 0.0, 0.22), parent=soul_orb_grp)
+    add_torus("LHand_WatchBow", (0.0, 0.028, -0.058), 0.018, 0.004, brass_aged, axis="Y", rot_t3=(0.45, 0.0, 0.22), parent=soul_orb_grp)
+    add_sphere("LHand_MemoryEmber", (0.0, 0.025, 0.0), (0.016, 0.016, 0.016), astral_star, segments=12, rings=8, parent=soul_orb_grp)
 
     out_path = get_output_path("public/models/props/conductor.glb")
     export_glb(out_path)

@@ -33,13 +33,17 @@ function prepareModel(scene, { castShadow = true, receiveShadow = true } = {}) {
  * Load and cache a GLB model from `url` in a single request.
  * Returns a fresh cloned THREE.Group, or `null` if the file does not exist yet.
  */
-export async function loadModel(url, shadowOpts = {}) {
+export async function loadModel(url, shadowOpts = {}, fallbackUrl = null) {
   if (!modelCache.has(url)) {
     const fetchUrl = DEV_BUST ? `${url}${DEV_BUST}` : url;
     const promise = loader
       .loadAsync(fetchUrl)
       .then((gltf) => gltf.scene)
-      .catch(() => null);
+      .catch(() => {
+        if (!fallbackUrl) return null;
+        const fbFetch = DEV_BUST ? `${fallbackUrl}${DEV_BUST}` : fallbackUrl;
+        return loader.loadAsync(fbFetch).then((gltf) => gltf.scene).catch(() => null);
+      });
     modelCache.set(url, promise);
   }
 
@@ -49,15 +53,15 @@ export async function loadModel(url, shadowOpts = {}) {
 }
 
 /**
- * Load a table/cabin prop model from `/models/props/<name>.glb`.
+ * Load a table/cabin prop model from `./models/props/<name>.glb`.
  */
 export function loadPropModel(name, shadowOpts) {
-  return loadModel(`/models/props/${name}.glb`, shadowOpts);
+  return loadModel(`./models/props/${name}.glb`, shadowOpts, `./public/models/props/${name}.glb`);
 }
 
 /**
- * Load a relic model from `/models/relics/<modelType>.glb`.
+ * Load a relic model from `./models/relics/<modelType>.glb`.
  */
 export function loadRelicModel(modelType, shadowOpts) {
-  return loadModel(`/models/relics/${modelType}.glb`, shadowOpts);
+  return loadModel(`./models/relics/${modelType}.glb`, shadowOpts, `./public/models/relics/${modelType}.glb`);
 }

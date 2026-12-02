@@ -1,0 +1,15 @@
+# Dependências e build
+node_modules/
+dist/
+
+# Python / Blender
+__pycache__/
+*.pyc
+*.blend1
+
+# Sistema / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+*.log

@@ -121,6 +121,7 @@ PRESERVED_PREFIXES = (
     "Interact_GangwaySouth",
     "Table_Top",
     "PlayerBench_Seat",
+    "Ghost_ShadowShroud",
 )
 
 

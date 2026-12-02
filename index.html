@@ -7,7 +7,37 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/src/style.css" />
+  <link rel="stylesheet" href="./src/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./node_modules/three/build/three.module.js",
+        "three/addons/": "./node_modules/three/examples/jsm/"
+      }
+    }
+  </script>
+  <script>
+    // Se aberto diretamente via file:// (duplo clique no Explorer), redireciona para o servidor Vite ativo
+    if (window.location.protocol === 'file:') {
+      fetch('http://127.0.0.1:5173/', { mode: 'no-cors', cache: 'no-store' })
+        .then(() => {
+          window.location.replace('http://127.0.0.1:5173/');
+        })
+        .catch(() => {
+          window.addEventListener('DOMContentLoaded', () => {
+            const lead = document.querySelector('.modal-lead');
+            const btn = document.getElementById('btn-start-game');
+            if (lead) {
+              lead.innerHTML = 'Arquivo aberto via <code>file://</code> (navegadores bloqueiam módulos 3D locais). Inicie com <code>npm run dev</code> e acesse <a href="http://127.0.0.1:5173/" style="color:#f0c869;font-weight:700;">http://127.0.0.1:5173/</a>.';
+            }
+            if (btn) {
+              btn.textContent = 'ABRIR HTTP://127.0.0.1:5173/';
+              btn.onclick = () => { window.location.href = 'http://127.0.0.1:5173/'; };
+            }
+          });
+        });
+    }
+  </script>
 </head>
 <body>
   <div id="canvas-container"></div>
@@ -228,7 +258,7 @@
     </div>
   </div>
 
-  <script type="module" src="/src/main.js"></script>
+  <script type="module" src="./src/main.js"></script>
 </body>
 </html>
 
