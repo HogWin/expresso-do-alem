@@ -122,6 +122,7 @@ PRESERVED_PREFIXES = (
     "Table_Top",
     "PlayerBench_Seat",
     "Ghost_ShadowShroud",
+    "Eye_Pinpoint",
 )
 
 
@@ -152,7 +153,11 @@ def optimize_scene_batches():
         if tag == "Bell_Plunger":
             continue  # Keep plunger standalone with its exact local rest Y origin
         is_alpha = any(
-            m and getattr(m, "surface_render_method", "DITHERED") == "BLENDED"
+            m
+            and (
+                getattr(m, "surface_render_method", None) == "BLENDED"
+                or getattr(m, "blend_method", None) == "BLEND"
+            )
             for m in obj.data.materials
         )
         key = (obj.parent.name if obj.parent else "", tag, is_alpha)

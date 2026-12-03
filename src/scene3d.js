@@ -161,6 +161,20 @@ export class CabinScene3D {
     this.inCombat = false;
     this.conductorNod = 0;
     this.conductorPunchAnim = 0;
+    this.conductorDreadLevel = 0;
+    this.conductorDreadSmooth = 0;
+    this.conductorTwitchCooldown = 6.5;
+    this.conductorTwitchPhase = 'idle';
+    this.conductorTwitchTimer = 0;
+    this.conductorTwitchTargetZ = 0;
+    this.conductorTwitchZ = 0;
+    this.conductorGazeYaw = 0;
+    this.conductorGazePitch = 0;
+    this.conductorSnapBoost = 0;
+    this.lastGazeRelicUid = null;
+    this.lampDipTimer = 0;
+    this.lampDipDuration = 0.6;
+    this.lampDipStrength = 0.25;
 
     // Inscryption-style First-Person Cabin & Corridor Exploration State
     this.exploring = false;
@@ -702,6 +716,7 @@ export class CabinScene3D {
       const poleTpl = this.sceneryTemplates.get('Track_CatenaryPole');
       if (poleTpl) {
         for (const holder of this.catenaryPoles) {
+          this.disposeGroup(holder);
           holder.clear();
           const clone = poleTpl.clone(true);
           if (holder.userData.side > 0) clone.scale.x = -1;
@@ -878,7 +893,13 @@ export class CabinScene3D {
       const nextMats = srcMats.map((srcMat) => {
         if (!srcMat) return srcMat;
         const mName = srcMat.name || '';
-        const isEyeOrEmber = mName.includes('AmberEye') || mName.includes('AmberIris') || mName.includes('FadingEmber') || mName.includes('DimEmber');
+        const isEyeOrEmber =
+          mName.includes('BoneEye') ||
+          mName.includes('AmberEye') ||
+          mName.includes('AmberIris') ||
+          mName.includes('FadingEmber') ||
+          mName.includes('DimEmber');
+        const isPaleCorona = mName.includes('Eclipse_PaleCorona');
         const isClockRelic = mName.includes('ClockRelic');
         const isShroud = isShroudMesh || mName.includes('ShadowShroud') || mName.includes('AshWisp');
         const cacheKey = `${srcMat.uuid}_${isShroud ? 'shroud' : 'body'}`;
@@ -895,15 +916,23 @@ export class CabinScene3D {
           return mat;
         }
 
-        if (isClockRelic) {
+        if (isPaleCorona) {
           mat.transparent = true;
           mat.depthWrite = false;
-          mat.opacity = 0.34;
+          mat.opacity = 0.55;
           processedMats.set(cacheKey, mat);
           return mat;
         }
 
-        mat.roughness = Math.max(mat.roughness ?? 0.9, 0.94);
+        if (isClockRelic) {
+          mat.transparent = true;
+          mat.depthWrite = false;
+          mat.opacity = 0.48;
+          processedMats.set(cacheKey, mat);
+          return mat;
+        }
+
+        mat.roughness = Math.max(mat.roughness ?? 0.86, 0.86);
         if (isShroud) {
           mat.transparent = true;
           mat.depthWrite = false;
@@ -963,9 +992,9 @@ export class CabinScene3D {
                 '#include <dithering_fragment>',
                 `#include <dithering_fragment>
                 float rimFade = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.1);
-                float memDrift = 0.90 + 0.10 * sin(vShadowLocalPos.y * 4.2 - uShadowTime * 1.1 + vShadowLocalPos.x * 2.8);
-                gl_FragColor.rgb *= (0.38 - rimFade * 0.18) * memDrift;
-                gl_FragColor.a *= clamp(0.95 - rimFade * 0.38, 0.42, 0.96);`
+                float memDrift = 0.92 + 0.08 * sin(vShadowLocalPos.y * 4.2 - uShadowTime * 1.1 + vShadowLocalPos.x * 2.8);
+                gl_FragColor.rgb *= (0.62 - rimFade * 0.22) * memDrift;
+                gl_FragColor.a *= clamp(0.97 - rimFade * 0.32, 0.50, 0.98);`
               );
           }
         };
@@ -1220,13 +1249,27 @@ export class CabinScene3D {
     }, 180);
   }
 
+  setConductorDreadLevel(level) {
+    this.conductorDreadLevel = Math.max(0, Math.min(1, Number(level) || 0));
+  }
+
   triggerConductorPunch() {
     this.conductorPunchAnim = 1.0;
     this.shakeIntensity = 0.14;
+    this.lampDipDuration = 0.75;
+    this.lampDipTimer = 0.75;
+    this.lampDipStrength = 0.28;
+  }
+
+  triggerConductorSpeak(duration = 0.55, strength = 0.24) {
+    this.conductorNod = 1.0;
+    this.lampDipDuration = duration;
+    this.lampDipTimer = duration;
+    this.lampDipStrength = strength;
   }
 
   triggerConductorNod() {
-    this.conductorNod = 1.0;
+    this.triggerConductorSpeak(0.50, 0.22);
   }
 
   createPlaqueTexture(def, tier, sigilId) {
@@ -1458,8 +1501,9 @@ export class CabinScene3D {
     return this.projectToScreen(this._tmpVecA.set(-0.2 + (Math.random() - 0.5) * 0.8, 0.75, z));
   }
 
-  setPlacementPreview(size) {
+  setPlacementPreview(size, adjacencyMode = null) {
     this.selectedPreviewSize = size || 0;
+    this.selectedAdjacencyMode = adjacencyMode || null;
     this.refreshSlotHighlights();
   }
 
@@ -1475,6 +1519,17 @@ export class CabinScene3D {
         const idx = this.hoveredSlot + k;
         if (idx < 8) {
           this.playerSlotMeshes[idx].material.emissive.setHex(fits ? 0x2d5a27 : 0x6e1b26);
+        }
+      }
+      // Subtle golden adjacency preview on immediate neighbor slots when placing combo relics
+      if (fits && this.selectedAdjacencyMode) {
+        const leftIdx = this.hoveredSlot - 1;
+        const rightIdx = this.hoveredSlot + this.selectedPreviewSize;
+        if (this.selectedAdjacencyMode === 'both' && leftIdx >= 0) {
+          this.playerSlotMeshes[leftIdx].material.emissive.setHex(0x6b5114);
+        }
+        if ((this.selectedAdjacencyMode === 'both' || this.selectedAdjacencyMode === 'right') && rightIdx < 8) {
+          this.playerSlotMeshes[rightIdx].material.emissive.setHex(0x6b5114);
         }
       }
     } else if (this.hoveredSlot !== null && !this.inCombat) {
@@ -1876,9 +1931,24 @@ export class CabinScene3D {
     this.carriageGroup.rotation.z = Math.sin(t * swaySpeed) * 0.0045;
     this.carriageGroup.position.y = Math.abs(Math.sin(t * swaySpeed * 2.1)) * 0.008;
 
-    // Swaying overhead lamp & warm light flicker (reduced angle since pivot is now at vaulted ceiling Y=5.0!)
-    this.chandelier.rotation.z = Math.sin(t * 2.3) * 0.022;
-    this.lampLight.intensity = 6.0 + Math.sin(t * 17.0) * 0.18 + Math.cos(t * 7.3) * 0.15;
+    // Smooth Conductor dread interpolation (0..1)
+    this.conductorDreadSmooth += (this.conductorDreadLevel - this.conductorDreadSmooth) * Math.min(1, dt * 2.5);
+    const dread = this.conductorDreadSmooth;
+
+    // Swaying overhead lamp, dread instability & speech/punch light dip (20%-30% drop)
+    this.chandelier.rotation.z = Math.sin(t * 2.3) * (0.022 + dread * 0.014);
+    const baseFlicker = Math.sin(t * 17.0) * 0.18 + Math.cos(t * 7.3) * 0.15;
+    const dreadFlicker = dread * (Math.sin(t * 31.0) * 0.42 + Math.cos(t * 23.0) * 0.28);
+    let lampMul = 1.0;
+    if (this.lampDipTimer > 0) {
+      this.lampDipTimer = Math.max(0, this.lampDipTimer - dt);
+      const dipCurve = Math.sin((this.lampDipTimer / Math.max(0.01, this.lampDipDuration)) * Math.PI);
+      lampMul = 1.0 - dipCurve * this.lampDipStrength;
+    }
+    this.lampLight.intensity = Math.max(2.2, (6.0 + baseFlicker + dreadFlicker) * lampMul);
+    if (this.bankerLight) {
+      this.bankerLight.intensity = 2.4 * (0.85 + 0.15 * lampMul);
+    }
 
     // Keep vaulted cabin ceiling visible everywhere EXCEPT high top-down tactical view (Mode 1)
     if (this.cabinCeiling) {
@@ -1931,21 +2001,23 @@ export class CabinScene3D {
       this.conductorShaderUniforms.uShadowTime.value = t;
     }
     if (this.conductor) {
-      this.conductor.position.y = 0.34 + Math.sin(t * 1.05) * 0.048;
+      this.conductor.position.y = 0.34 + Math.sin(t * 1.05) * 0.044;
+      this.conductor.position.z = -2.78 + dread * 0.46;
       this.conductor.rotation.z = Math.sin(t * 0.72) * 0.014;
     }
+    const gearSpeedMul = 1.0 + dread * 2.6;
     if (this.cosmicHaloOuter) {
-      this.cosmicHaloOuter.rotation.z = t * 0.09;
-      this.cosmicHaloOuter.rotation.x = Math.sin(t * 0.5) * 0.05;
+      this.cosmicHaloOuter.rotation.z = (this.cosmicHaloOuter.rotation.z || 0) + dt * 0.11 * gearSpeedMul;
+      this.cosmicHaloOuter.rotation.x = Math.sin(t * 0.5) * 0.04;
     }
     if (this.cosmicHaloInner) {
-      this.cosmicHaloInner.rotation.z = -t * 0.16;
-      this.cosmicHaloInner.rotation.y = Math.cos(t * 0.6) * 0.06;
+      this.cosmicHaloInner.rotation.z = (this.cosmicHaloInner.rotation.z || 0) - dt * 0.19 * gearSpeedMul;
+      this.cosmicHaloInner.rotation.y = Math.cos(t * 0.6) * 0.05;
     }
     if (this.cosmicSoulOrb) {
       this.cosmicSoulOrb.rotation.y = Math.sin(t * 0.85) * 0.35;
       this.cosmicSoulOrb.rotation.z = Math.cos(t * 0.65) * 0.14;
-      this.cosmicSoulOrb.position.y = 0.15 + Math.sin(t * 1.6) * 0.014;
+      this.cosmicSoulOrb.position.y = -0.12 + Math.sin(t * 1.6) * 0.014;
     }
     for (let i = 0; i < this.conductorSmokeSprites.length; i++) {
       const sp = this.conductorSmokeSprites[i];
@@ -1968,17 +2040,64 @@ export class CabinScene3D {
       sp.material.opacity = Math.sin(lift * Math.PI) * 0.26;
     }
     if (this.conductorHead) {
-      this.conductorHead.position.y = 1.94 + Math.sin(t * 1.8) * 0.022;
+      // Uncanny Head Micro-Twitch (random 5s-12s -> rapid snap ±12°-20° -> freeze 1.2s -> slow eerie return)
+      if (this.conductorTwitchPhase === 'idle') {
+        this.conductorTwitchCooldown -= dt * (1.0 + dread * 0.6);
+        if (this.conductorTwitchCooldown <= 0) {
+          const sign = Math.random() < 0.5 ? -1 : 1;
+          const deg = 12 + Math.random() * 8;
+          this.conductorTwitchTargetZ = sign * ((deg * Math.PI) / 180);
+          this.conductorTwitchPhase = 'snap';
+          this.conductorTwitchTimer = 0.055;
+        }
+      } else if (this.conductorTwitchPhase === 'snap') {
+        this.conductorTwitchZ += (this.conductorTwitchTargetZ - this.conductorTwitchZ) * Math.min(1, dt * 38.0);
+        this.conductorTwitchTimer -= dt;
+        if (this.conductorTwitchTimer <= 0) {
+          this.conductorTwitchZ = this.conductorTwitchTargetZ;
+          this.conductorTwitchPhase = 'hold';
+          this.conductorTwitchTimer = 1.2;
+        }
+      } else if (this.conductorTwitchPhase === 'hold') {
+        this.conductorTwitchTimer -= dt;
+        if (this.conductorTwitchTimer <= 0) {
+          this.conductorTwitchPhase = 'return';
+        }
+      } else if (this.conductorTwitchPhase === 'return') {
+        this.conductorTwitchZ += (0 - this.conductorTwitchZ) * Math.min(1, dt * 2.1);
+        if (Math.abs(this.conductorTwitchZ) < 0.004) {
+          this.conductorTwitchZ = 0;
+          this.conductorTwitchPhase = 'idle';
+          this.conductorTwitchCooldown = 5.0 + Math.random() * 7.0;
+        }
+      }
+
+      // Predatory Delayed Gaze with rapid Snap-Lock when hovered card changes
+      const currHoverUid = this.hoveredRelicData ? this.hoveredRelicData.uid : null;
+      if (currHoverUid && currHoverUid !== this.lastGazeRelicUid) {
+        this.conductorSnapBoost = 0.26;
+      }
+      this.lastGazeRelicUid = currHoverUid;
+      if (this.conductorSnapBoost > 0) {
+        this.conductorSnapBoost = Math.max(0, this.conductorSnapBoost - dt);
+      }
+
+      this.conductorHead.position.y = 2.02 + Math.sin(t * 1.6) * 0.018;
       if (this.exploring) {
         const dxToPlayer = this.fpPos.x - (-0.38);
-        const dzToPlayer = this.fpPos.z - (-2.78);
+        const dzToPlayer = this.fpPos.z - (-2.78 + dread * 0.46);
         const targetYaw = Math.max(-0.88, Math.min(0.88, Math.atan2(dxToPlayer, Math.max(0.35, dzToPlayer))));
-        this.conductorHead.rotation.y += (targetYaw - this.conductorHead.rotation.y) * Math.min(1, dt * 5.0);
-        this.conductorHead.rotation.x = 0.04;
+        this.conductorGazeYaw += (targetYaw - this.conductorGazeYaw) * Math.min(1, dt * 4.5);
+        this.conductorGazePitch += (0.06 - this.conductorGazePitch) * Math.min(1, dt * 4.5);
       } else {
-        this.conductorHead.rotation.y = this.mouseNDC.x * 0.18;
-        this.conductorHead.rotation.x = -this.mouseNDC.y * 0.08 + (this.conductorNod > 0 ? Math.sin(this.conductorNod * Math.PI * 2) * 0.18 : 0);
+        const targetYaw = this.mouseNDC.x * 0.22;
+        const nodOffset = this.conductorNod > 0 ? Math.sin(this.conductorNod * Math.PI * 2) * 0.14 : 0;
+        const targetPitch = 0.06 - this.mouseNDC.y * 0.09 + nodOffset;
+        const trackRate = this.conductorSnapBoost > 0 ? 18.0 : 2.3;
+        this.conductorGazeYaw += (targetYaw - this.conductorGazeYaw) * Math.min(1, dt * trackRate);
+        this.conductorGazePitch += (targetPitch - this.conductorGazePitch) * Math.min(1, dt * trackRate);
       }
+      this.conductorHead.rotation.set(this.conductorGazePitch, this.conductorGazeYaw, this.conductorTwitchZ);
     }
     if (this.conductorNod > 0) this.conductorNod = Math.max(0, this.conductorNod - dt * 1.8);
 
@@ -1987,23 +2106,23 @@ export class CabinScene3D {
         this.conductorPunchAnim = Math.max(0, this.conductorPunchAnim - dt * 2.2);
         const p = Math.sin(this.conductorPunchAnim * Math.PI);
         // Levitate puncher across the booth & mahogany table toward the player's Soul Ticket on the right
-        this.rightHand.position.set(-0.60 + p * 4.55, 0.44 - p * 0.68, 0.64 + p * 3.00);
+        this.rightHand.position.set(-0.62 + p * 4.57, 0.44 - p * 0.68, 0.72 + p * 2.92);
         this.rightHand.rotation.set(p * 0.28, -p * 0.45, 0);
       } else {
         this.rightHand.position.set(
-          -0.60 + Math.cos(t * 1.6) * 0.018,
-          0.44 + Math.sin(t * 2.1 + 0.6) * 0.032,
-          0.64
+          -0.62 + Math.cos(t * 1.6) * 0.016,
+          0.44 + Math.sin(t * 2.1 + 0.6) * 0.028,
+          0.72 + dread * 0.10
         );
         this.rightHand.rotation.set(Math.sin(t * 1.5) * 0.03, 0, 0);
       }
     }
 
     if (this.leftHand) {
-      this.leftHand.position.x = 0.60 + Math.sin(t * 1.4 + 1.2) * 0.018;
-      this.leftHand.position.y = 0.50 + Math.sin(t * 2.0 + 2.1) * 0.036;
-      this.leftHand.position.z = 0.62;
-      this.leftHand.rotation.x = Math.sin(t * 2.3) * 0.04;
+      this.leftHand.position.x = 0.62 + Math.sin(t * 1.4 + 1.2) * 0.016;
+      this.leftHand.position.y = 0.48 + Math.sin(t * 1.9 + 2.1) * 0.030;
+      this.leftHand.position.z = 0.70 + dread * 0.12;
+      this.leftHand.rotation.x = Math.sin(t * 2.1) * 0.05;
     }
 
     // 4. 2D Card Hover Lift, Tilt & Combat Hop Animations

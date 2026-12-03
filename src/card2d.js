@@ -35,7 +35,7 @@ export const CARD_LORE_AND_TIPS = {
   },
   bilhete_dourado: {
     lore: '“Um passe livre de primeira classe emitido em 1924. O Bilheteiro hesita antes de furar quem o exibe.”',
-    positioning: 'Excelente âncora defensiva e econômica nos primeiros vagões; cada cópia na mesa gera +1 Óbolo por vitória.',
+    positioning: 'Excelente âncora defensiva e econômica; gera +1/+1/+2 Óbolos extras ao vencer conforme sua raridade.',
     synergies: ['Mala Diplomática (alimenta o impacto percentual de escudo)', 'Candelabro Carmesim']
   },
   gramofone: {
@@ -92,6 +92,51 @@ export const CARD_LORE_AND_TIPS = {
     lore: '“Guarda as cinzas de passageiros que perderam todas as marcas do bilhete. Cresce com cada maldição lançada.”',
     positioning: 'Construa a mesa com múltiplos aplicadores rápidos de Chama e Miasma para alimentar a Urna sem parar.',
     synergies: ['Candelabro Carmesim (dispara 2x Chama = 2x crescimento!)', 'Órgão dos Suspiros', 'Isqueiro de Latão']
+  },
+  bussola_quebrada: {
+    lore: '“A agulha rachada não aponta para o norte — gira em direção a outras lembranças antigas sobre a mesa.”',
+    positioning: 'Coloque ENTRE duas peças da tag Relíquia (Sineta, Caixinha de Música ou Vitrola) para acelerar ambas continuamente.',
+    synergies: ['Sineta de Recepção', 'Caixinha de Música', 'Vitrola Imperial']
+  },
+  caixinha_musica: {
+    lore: '“Quando a tampa se abre, uma bailarina de latão gira sob a neblina, restaurando o fôlego e encantando peças irmãs.”',
+    positioning: 'Posicione no centro de um tabuleiro de Relíquias para amplificar o poder dos vizinhos enquanto sustenta sua Essência.',
+    synergies: ['Bússola Quebrada', 'Vitrola Imperial', 'Sineta de Recepção']
+  },
+  vitrola_imperial: {
+    lore: '“O orgulho do vagão-salão de 1922. Cada relíquia antiga na mesa ressoa na sua corneta dourada.”',
+    positioning: 'Âncora principal do arquétipo Relíquia: quanto mais peças de Relíquia estiverem na mesa, mais devastador o disparo.',
+    synergies: ['Bússola Quebrada', 'Caixinha de Música', 'Sineta de Recepção', 'Sigilo do Eco']
+  },
+  lamina_latao: {
+    lore: '“Um abridor de cartas afiado demais para papel. Corta o oponente em segundos — mas exige um tributo de sangue.”',
+    positioning: 'Altíssimo DPS por apenas 1 slot; combine com Cura (Frasco, Caixinha) ou Sigilo Sanguessuga para anular o custo.',
+    synergies: ['Frasco de Lágrimas', 'Alicate de Almas', 'Sigilo Sanguessuga']
+  },
+  caldeira_instavel: {
+    lore: '“Válvulas rachadas cospem brasas para os dois lados da cabine. Quem domina o calor vence antes de virar cinzas.”',
+    positioning: 'Posicione entre peças rápidas de Chama ou Escudo (que absorve a auto-Chama) para explodir o oponente rapidamente.',
+    synergies: ['Lanterna de Neblina', 'Mala Diplomática (absorve a auto-Chama)', 'Órgão dos Suspiros']
+  },
+  pacto_maquinista: {
+    lore: '“Assinado com fuligem e sangue na cabine da locomotiva. Libera força brutal e frenesi global a um preço perigoso.”',
+    positioning: 'Exige sustentação (Frasco, Alicate, Caixinha ou Sigilo Sanguessuga) ou finalização rápida antes que o custo seja fatal.',
+    synergies: ['Alicate de Almas', 'Frasco de Lágrimas', 'Sigilo Sanguessuga', 'Caixinha de Música']
+  },
+  bilhete_rasgado: {
+    lore: '“Rasgado ao meio por um fiscal invisível. Pesa na maleta até ser entregue ao Altar do Picotador.”',
+    positioning: 'Mantenha na Maleta fora do combate e sacrifique no Altar para extrair o raro Sigilo da Sobrecarga (-15% cooldown).',
+    synergies: ['Altar do Picotador', 'Qualquer peça de cooldown alto']
+  },
+  corrente_enferrujada: {
+    lore: '“Fria ao toque, mas queima quem a mantém por muito tempo. Seu metal guarda o reflexo do Sigilo do Espelho.”',
+    positioning: 'Evite deixá-la na mesa; sacrifique-a no Altar para gravar o Sigilo do Espelho em uma peça de Escudo.',
+    synergies: ['Mala Diplomática', 'Baú Acorrentado', 'Altar do Picotador']
+  },
+  ampulheta_vazia: {
+    lore: '“Sem areia para correr, ela rouba segundos das peças vizinhas — mas esconde o segredo do Sigilo do Sifão.”',
+    positioning: 'Guarde na Maleta até encontrar um Altar do Picotador e transfira o Sigilo do Sifão para um acelerador rápido.',
+    synergies: ['Relógio Parado', 'Sineta de Recepção', 'Altar do Picotador']
   }
 };
 
@@ -119,6 +164,15 @@ export function extractPrimaryBadges(def, tier, bonusPower = 0) {
   }
   if (s.freezeDur) {
     badges.push({ icon: '❄', value: `${s.freezeDur[tier]}s`, label: 'Gelo', color: '#6fd6ff' });
+  }
+  if (s.selfDamage) {
+    badges.push({ icon: '🩸', value: `-${s.selfDamage[tier]}`, label: 'Custo', color: '#ff4d6d' });
+  }
+  if (s.selfBurn) {
+    badges.push({ icon: '🔥', value: `+${s.selfBurn[tier]} si`, label: 'Auto-Chama', color: '#ff6b35' });
+  }
+  if (s.selfFreezeAlly) {
+    badges.push({ icon: '❄', value: `${s.selfFreezeAlly[tier]}s si`, label: 'Auto-Gelo', color: '#b5179e' });
   }
   return badges;
 }
@@ -522,6 +576,222 @@ export function drawRelicWoodcutArt(ctx, modelType, cx, cy, radius, accentColor 
       ctx.fill();
       break;
     }
+    case 'compass': {
+      ctx.beginPath();
+      ctx.arc(0, 2, 38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 2, 30, 0, Math.PI * 2);
+      ctx.stroke();
+      // Cracked compass needle
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.moveTo(0, -24);
+      ctx.lineTo(8, 2);
+      ctx.lineTo(0, 28);
+      ctx.lineTo(-8, 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Fracture crack across glass
+      ctx.strokeStyle = '#ff6b7a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-22, -18);
+      ctx.lineTo(-4, -2);
+      ctx.lineTo(14, -10);
+      ctx.stroke();
+      break;
+    }
+    case 'musicbox': {
+      // Base chest
+      ctx.fillRect(-34, 4, 68, 32);
+      ctx.strokeRect(-34, 4, 68, 32);
+      // Open lid
+      ctx.beginPath();
+      ctx.moveTo(-34, 4);
+      ctx.lineTo(-24, -28);
+      ctx.lineTo(36, -28);
+      ctx.lineTo(34, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Floating musical notes
+      ctx.strokeStyle = accentColor;
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.arc(-10, -8, 5, 0, Math.PI * 2);
+      ctx.arc(10, -14, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-5, -8);
+      ctx.lineTo(-5, -34);
+      ctx.lineTo(15, -40);
+      ctx.lineTo(15, -14);
+      ctx.stroke();
+      break;
+    }
+    case 'victrola': {
+      // Ornate wooden base
+      ctx.fillRect(-34, 14, 68, 26);
+      ctx.strokeRect(-34, 14, 68, 26);
+      // Vinyl record
+      ctx.beginPath();
+      ctx.ellipse(0, 14, 28, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Imperial brass horn
+      ctx.strokeStyle = accentColor;
+      ctx.beginPath();
+      ctx.moveTo(-18, 12);
+      ctx.quadraticCurveTo(-24, -16, 4, -28);
+      ctx.lineTo(30, -40);
+      ctx.quadraticCurveTo(36, -12, 12, -2);
+      ctx.quadraticCurveTo(-8, 4, -12, 12);
+      ctx.stroke();
+      break;
+    }
+    case 'blade': {
+      // Curved brass dagger
+      ctx.beginPath();
+      ctx.moveTo(28, -38);
+      ctx.quadraticCurveTo(10, -4, -16, 18);
+      ctx.lineTo(-24, 10);
+      ctx.quadraticCurveTo(-2, -16, 28, -38);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Crossguard & grip
+      ctx.strokeStyle = accentColor;
+      ctx.beginPath();
+      ctx.moveTo(-28, 2);
+      ctx.lineTo(-8, 24);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-18, 13);
+      ctx.lineTo(-34, 30);
+      ctx.stroke();
+      // Blood drop accent
+      ctx.fillStyle = '#ff4d6d';
+      ctx.beginPath();
+      ctx.arc(14, 16, 5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'boiler': {
+      // Pressurized cylindrical tank
+      ctx.beginPath();
+      ctx.roundRect(-28, -24, 56, 58, 10);
+      ctx.fill();
+      ctx.stroke();
+      // Pressure gauge
+      ctx.strokeStyle = accentColor;
+      ctx.beginPath();
+      ctx.arc(0, -4, 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, -4);
+      ctx.lineTo(10, -10);
+      ctx.stroke();
+      // Vent pipes + sparks
+      ctx.strokeStyle = '#f2e3c6';
+      ctx.beginPath();
+      ctx.moveTo(-18, -24);
+      ctx.lineTo(-18, -40);
+      ctx.moveTo(18, -24);
+      ctx.lineTo(18, -40);
+      ctx.stroke();
+      break;
+    }
+    case 'pact_seal': {
+      // Wax seal octagon + occult star
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4 - Math.PI / 8;
+        const px = Math.cos(ang) * 34;
+        const py = Math.sin(ang) * 34;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = accentColor;
+      ctx.beginPath();
+      ctx.moveTo(0, -24);
+      ctx.lineTo(20, 14);
+      ctx.lineTo(-20, 14);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, 24);
+      ctx.lineTo(20, -14);
+      ctx.lineTo(-20, -14);
+      ctx.closePath();
+      ctx.stroke();
+      break;
+    }
+    case 'torn_ticket': {
+      ctx.beginPath();
+      ctx.moveTo(-30, -34);
+      ctx.lineTo(30, -34);
+      ctx.lineTo(30, -4);
+      ctx.lineTo(14, 4);
+      ctx.lineTo(24, 16);
+      ctx.lineTo(30, 34);
+      ctx.lineTo(-30, 34);
+      ctx.lineTo(-30, 12);
+      ctx.lineTo(-14, 2);
+      ctx.lineTo(-24, -10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Jagged tear line
+      ctx.strokeStyle = '#ff4d6d';
+      ctx.beginPath();
+      ctx.moveTo(-26, -6);
+      ctx.lineTo(-4, 6);
+      ctx.lineTo(10, -4);
+      ctx.lineTo(26, 8);
+      ctx.stroke();
+      break;
+    }
+    case 'rust_chain': {
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 4.5;
+      for (let i = -1; i <= 1; i++) {
+        ctx.beginPath();
+        ctx.ellipse(i * 18, i * 16, 16, 9, Math.PI / 4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#f2e3c6';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+    case 'empty_hourglass': {
+      ctx.beginPath();
+      ctx.moveTo(-24, -36);
+      ctx.lineTo(24, -36);
+      ctx.lineTo(4, 0);
+      ctx.lineTo(24, 36);
+      ctx.lineTo(-24, 36);
+      ctx.lineTo(-4, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = accentColor;
+      ctx.beginPath();
+      ctx.moveTo(-28, -36);
+      ctx.lineTo(28, -36);
+      ctx.moveTo(-28, 36);
+      ctx.lineTo(28, 36);
+      ctx.stroke();
+      break;
+    }
     default: {
       ctx.beginPath();
       ctx.arc(0, 0, 32, 0, Math.PI * 2);
@@ -548,6 +818,13 @@ function wrapCardText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 3) {
   if (line) lines.push(line);
 
   const slice = lines.slice(0, maxLines);
+  if (lines.length > maxLines && slice.length > 0) {
+    let last = slice[slice.length - 1];
+    while (last.length > 1 && ctx.measureText(`${last}...`).width > maxWidth) {
+      last = last.slice(0, -1).trimEnd();
+    }
+    slice[slice.length - 1] = `${last}...`;
+  }
   slice.forEach((l, i) => {
     ctx.fillText(l, x, y + i * lineHeight);
   });
@@ -589,7 +866,7 @@ export function renderInscryptionCardCanvas(def, tier = 0, sigilId = null, optio
 
   const tierBorders = ['#8c4f27', '#7b93ab', '#d49b27'];
   const tierBgBadges = ['#3d2010', '#23303d', '#473208'];
-  ctx.strokeStyle = tierBorders[tier] || tierBorders[0];
+  ctx.strokeStyle = def.cursed ? '#9d174d' : (tierBorders[tier] || tierBorders[0]);
   ctx.lineWidth = 4;
   ctx.strokeRect(18, 18, w - 36, h - 36);
 
@@ -623,11 +900,15 @@ export function renderInscryptionCardCanvas(def, tier = 0, sigilId = null, optio
 
   // Tier + Tag Pill in Center
   ctx.textAlign = 'center';
-  ctx.fillStyle = tierBgBadges[tier] || tierBgBadges[0];
-  ctx.fillRect(w * 0.5 - 78, 86, 156, 24);
-  ctx.fillStyle = '#f7e7c4';
-  ctx.font = 'bold 15px monospace';
-  ctx.fillText(`${TIERS[tier].toUpperCase()} · ${def.tag.toUpperCase()}`, w * 0.5, 103);
+  ctx.fillStyle = def.cursed ? '#4c0519' : (tierBgBadges[tier] || tierBgBadges[0]);
+  ctx.fillRect(w * 0.5 - 86, 86, 172, 24);
+  ctx.fillStyle = def.cursed ? '#fda4af' : '#f7e7c4';
+  ctx.font = 'bold 14px monospace';
+  ctx.fillText(
+    def.cursed ? `AMALDIÇOADA · ${def.tag.toUpperCase()}` : `${TIERS[tier].toUpperCase()} · ${def.tag.toUpperCase()}`,
+    w * 0.5,
+    103
+  );
 
   // Cooldown Stamp on Right
   ctx.textAlign = 'right';

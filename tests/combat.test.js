@@ -1,0 +1,145 @@
+import { describe, it, expect } from 'vitest';
+import { CombatEngine } from '../src/combat.js';
+import { buildBossEncounter } from '../src/data.js';
+
+describe('CombatEngine — Core Rules, Edge Cases, Bosses & Synergies', () => {
+  it('absorbs normal damage with Shield while Miasma ignores Shield', () => {
+    const c = new CombatEngine({
+      playerMaxHp: 100,
+      playerBoard: [{ slot: 0, id: 'relogio_bolso', tier: 0 }],
+      enemyDef: { name: 'Dummy', hp: 100, board: [{ slot: 0, id: 'relogio_bolso', tier: 0 }] }
+    });
+
+    c.addShield(c.player, 20);
+    c.dealDamage(c.player, 15, false, 'Ataque');
+    expect(c.player.shield).toBe(5);
+    expect(c.player.hp).toBe(100);
+
+    // Miasma periodic damage ignores Shield
+    c.player.poison = 8;
+    c.processPeriodicEffects(c.player);
+    expect(c.player.shield).toBe(5);
+    expect(c.player.hp).toBe(92);
+  });
+
+  it('decays Burn by 1 per tick while Miasma does not decay', () => {
+    const c = new CombatEngine({
+      playerMaxHp: 100,
+      playerBoard: [{ slot: 0, id: 'relogio_bolso', tier: 0 }],
+      enemyDef: { name: 'Dummy', hp: 100, board: [{ slot: 0, id: 'relogio_bolso', tier: 0 }] }
+    });
+
+    c.enemy.burn = 6;
+    c.enemy.poison = 5;
+    c.processPeriodicEffects(c.enemy);
+    expect(c.enemy.burn).toBe(5);
+    expect(c.enemy.poison).toBe(5);
+    expect(c.enemy.hp).toBe(100 - 6 - 5);
+  });
+
+  it('pauses cooldown, pendingCasts, and hasteTimer while frozen, and respects sigil === ancora', () => {
+    const c = new CombatEngine({
+      playerMaxHp: 150,
+      playerBoard: [
+        { slot: 0, id: 'candelabro_veludo', tier: 0 },
+        { slot: 2, id: 'relogio_bolso', tier: 0, sigil: 'ancora' }
+      ],
+      enemyDef: { name: 'Dummy', hp: 200, board: [{ slot: 0, id: 'isqueiro_latao', tier: 0 }] }
+    });
+
+    const candelabro = c.player.items[0];
+    const relogioAncora = c.player.items[1];
+    candelabro.progress = 2.0;
+    candelabro.pendingCasts = 1;
+    candelabro.castDelayTimer = 0.05;
+    candelabro.hasteTimer = 2.0;
+    candelabro.freezeTimer = 1.5;
+
+    c.stepActorItems(c.player, c.enemy, 0.5);
+    expect(candelabro.freezeTimer).toBeCloseTo(1.0, 5);
+    expect(candelabro.progress).toBe(2.0);
+    expect(candelabro.pendingCasts).toBe(1);
+    expect(candelabro.hasteTimer).toBe(2.0);
+
+    // Freeze immunity with sigil === 'ancora'
+    c.freezeRandomItems({ side: 'player', items: [relogioAncora] }, 1, 2.0);
+    expect(relogioAncora.freezeTimer).toBe(0);
+  });
+
+  it('requires prior saturation (>= 15 burn + poison) for Órgão dos Suspiros crescendoDmg', () => {
+    const events = [];
+    const c = new CombatEngine({
+      playerMaxHp: 200,
+      playerBoard: [{ slot: 0, id: 'orgao_tubos', tier: 0 }],
+      enemyDef: { name: 'Dummy', hp: 300, board: [{ slot: 0, id: 'relogio_bolso', tier: 0 }] },
+      onEvent: (ev) => events.push(ev)
+    });
+
+    const organ = c.player.items[0];
+    // First cast against target with 0 burn/poison: applies 8+8=16, should NOT trigger Crescendo yet
+    c.triggerItemEffect(c.player, c.enemy, organ, false);
+    expect(events.filter((e) => e.type === 'damage' && e.source === 'Crescendo').length).toBe(0);
+
+    // Second cast against target now at 16 >= 15: MUST trigger Crescendo
+    c.triggerItemEffect(c.player, c.enemy, organ, false);
+    expect(events.filter((e) => e.type === 'damage' && e.source === 'Crescendo').length).toBe(1);
+  });
+
+  it('handles simultaneous periodic lethal tie symmetrically (player wins checkEnd tie-break)', () => {
+    const c = new CombatEngine({
+      playerMaxHp: 5,
+      playerBoard: [{ slot: 0, id: 'relogio_bolso', tier: 0 }],
+      enemyDef: { name: 'Dummy', hp: 5, board: [{ slot: 0, id: 'relogio_bolso', tier: 0 }] }
+    });
+    c.player.poison = 10;
+    c.enemy.poison = 10;
+    c.update(1.0);
+    expect(c.finished).toBe(true);
+    expect(c.player.hp).toBe(0);
+    expect(c.enemy.hp).toBe(0);
+    expect(c.winner).toBe('player');
+  });
+
+  it('triggers Boss Phase 2 exactly once when crossing 50% HP', () => {
+    const boss = buildBossEncounter(5, () => 0.9);
+    const events = [];
+    const c = new CombatEngine({
+      playerMaxHp: 500,
+      playerBoard: [{ slot: 0, id: 'relogio_bolso', tier: 0 }],
+      enemyDef: boss,
+      onEvent: (ev) => events.push(ev)
+    });
+
+    c.dealDamage(c.enemy, Math.ceil(c.enemy.maxHp * 0.55), true, 'Burst');
+    c.dealDamage(c.enemy, 10, true, 'Followup');
+    const p2Events = events.filter((e) => e.type === 'boss_mechanic' && e.isPhase2);
+    expect(p2Events.length).toBe(1);
+    expect(c.enemyPhase2Triggered).toBe(true);
+    expect(c.mistStartTime).toBe(20.0);
+  });
+
+  it('applies TAG_SYNERGIES and collects per-relic telemetry in getCombatSummary()', () => {
+    const c = new CombatEngine({
+      playerMaxHp: 150,
+      playerBoard: [
+        { slot: 0, id: 'bilhete_dourado', tier: 0 },
+        { slot: 1, id: 'mala_diplomatica', tier: 0 },
+        { slot: 3, id: 'frasco_lagrimas', tier: 0 },
+        { slot: 4, id: 'gramofone', tier: 0 }
+      ],
+      enemyDef: { name: 'Dummy', hp: 250, board: [{ slot: 0, id: 'relogio_bolso', tier: 0 }] }
+    });
+
+    c.update(0.1);
+    expect(c.player.shield).toBeGreaterThanOrEqual(18); // Armadura 2+
+    expect(c.enemy.poison).toBeGreaterThanOrEqual(3); // Miasma 2+
+
+    for (let i = 0; i < 60; i++) c.update(0.1);
+    const summary = c.getCombatSummary();
+    expect(summary.duration).toBeGreaterThan(5);
+    expect(summary.playerRows.length).toBe(4);
+    expect(summary.mvp).not.toBeNull();
+    expect(summary.mvp.activations).toBeGreaterThan(0);
+  });
+});
+

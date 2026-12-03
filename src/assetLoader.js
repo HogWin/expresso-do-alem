@@ -56,12 +56,12 @@ export async function loadModel(url, shadowOpts = {}, fallbackUrl = null) {
  * Load a table/cabin prop model from `./models/props/<name>.glb`.
  */
 export function loadPropModel(name, shadowOpts) {
-  return loadModel(`./models/props/${name}.glb`, shadowOpts, `./public/models/props/${name}.glb`);
+  return loadModel(`./models/props/${name}.glb`, shadowOpts);
 }
 
 /**
  * Load a relic model from `./models/relics/<modelType>.glb`.
  */
 export function loadRelicModel(modelType, shadowOpts) {
-  return loadModel(`./models/relics/${modelType}.glb`, shadowOpts, `./public/models/relics/${modelType}.glb`);
+  return loadModel(`./models/relics/${modelType}.glb`, shadowOpts);
 }

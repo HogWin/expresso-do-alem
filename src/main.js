@@ -4,22 +4,48 @@ import { AudioEngine } from './audio.js';
 import {
   RELICS,
   RELIC_LIST,
+  SHOP_RELIC_LIST,
+  CURSED_RELIC_IDS,
   SIGILS,
   TIERS,
   PASSENGERS,
+  buildBossEncounter,
   createRelicInstance,
-  syncUidCounter
+  syncUidCounter,
+  computeBoardSynergies
 } from './data.js';
 import { CombatEngine } from './combat.js';
 import { CabinScene3D } from './scene3d.js';
+import { drawRelicWoodcutArt } from './card2d.js';
 import {
-  CARD_LORE_AND_TIPS,
-  drawRelicWoodcutArt,
-  extractPrimaryBadges,
-  renderInscryptionCardCanvas
-} from './card2d.js';
-
-const SAVE_STORAGE_KEY = 'expresso_do_alem_save_v1';
+  saveRunState as persistRunState,
+  loadSavedRun as readSavedRun,
+  clearSavedRun as removeSavedRun
+} from './storage.js';
+import {
+  findInstanceByUid as findInstanceInState,
+  removeInstanceEverywhere as removeInstanceInState,
+  findDuplicateRelic as findDuplicateInState,
+  previewMergeTier as previewMergeInState,
+  getOverlappingBoardEntries as getOverlapsOnBoard,
+  findFreeBoardSlot as findFreeSlotOnBoard,
+  placeOnBoard as placeOnBoardInState
+} from './boardManager.js';
+import { createInspectorUI } from './inspectorUI.js';
+import { generateWagonMap, getReachableNodeIds } from './mapGenerator.js';
+import { createMapUI } from './mapUI.js';
+import { generateEnemyEncounter } from './enemyGenerator.js';
+import { pickRandomEvent, getEventById } from './events.js';
+import { getWagonModifier, getWagonModifierById } from './wagonModifiers.js';
+import {
+  STARTER_KITS,
+  loadMetaProgress,
+  setSelectedKit,
+  recordRunStart,
+  recordRelicDiscovered,
+  recordDuelVictory,
+  recordRunVictory
+} from './metaStorage.js';
 
 class ExpressoGame {
   constructor() {
@@ -37,16 +63,33 @@ class ExpressoGame {
       stash: [], // Up to 6 instances
       selected: null, // { source: 'board' | 'stash', uid }
       combatSpeed: 1,
+      combatPaused: false,
       altarSacrificeUid: null,
       starterChoices: null,
       shopOffers: null,
-      corridorSafeUnlocked: false
+      corridorSafeUnlocked: false,
+      wagonMap: null,
+      currentNodeId: null,
+      mapSeed: null,
+      activeDuelMode: 'boss',
+      seenEvents: [],
+      wagonModifier: null,
+      currentEnemy: null,
+      activeEventId: null,
+      corridorFlags: {
+        door12Wagon: 0,
+        gramophoneWagon: 0,
+        clockUsed: false,
+        mirrorUsed: false,
+        freeShopReroll: false
+      },
+      nextDuelBuff: null
     };
 
     this.combat = null;
     this.helpModalOpen = false;
     this.sigilChoiceOpen = false;
-    this.inspectorOpen = false;
+    this.reportContinueHandler = null;
     this.safeModalOpen = false;
     this.safeDigits = [0, 0, 0];
     this.loreToastTimer = null;
@@ -66,6 +109,21 @@ class ExpressoGame {
     };
 
     this.dom = this.cacheDom();
+    this.inspectorUI = createInspectorUI({
+      dom: this.dom,
+      audio: this.audio,
+      getCombat: () => this.combat,
+      getCurrentPassenger: () => this.getActiveOpponent()
+    });
+    this.mapUI = createMapUI({
+      panelEl: this.dom.mapPanel,
+      titleEl: this.dom.mapTitle,
+      subtitleEl: this.dom.mapSubtitle,
+      modifierEl: this.dom.mapModifierBadge,
+      bodyEl: this.dom.mapBody,
+      toggleBtnEl: this.dom.btnToggleMap,
+      onSelectNode: (node) => this.enterMapNode(node)
+    });
     this.initDragGhost();
 
     this.scene3d = new CabinScene3D(document.getElementById('canvas-container'), {
@@ -92,10 +150,12 @@ class ExpressoGame {
     return {
       wagon: document.getElementById('hud-wagon'),
       hour: document.getElementById('hud-hour'),
+      duelBuff: document.getElementById('hud-duel-buff'),
       dialogue: document.getElementById('dialogue-text'),
       obols: document.getElementById('hud-obols'),
       ticket: document.getElementById('hud-ticket'),
       btnExplore: document.getElementById('btn-explore'),
+      btnJournal: document.getElementById('btn-journal'),
       btnCamera: document.getElementById('btn-camera'),
       btnAudio: document.getElementById('btn-audio'),
       btnHelp: document.getElementById('btn-help'),
@@ -104,12 +164,15 @@ class ExpressoGame {
       enemyHpText: document.getElementById('enemy-hp-text'),
       enemyHpFill: document.getElementById('enemy-hp-fill'),
       enemyShieldFill: document.getElementById('enemy-shield-fill'),
+      enemyBossMechanic: document.getElementById('enemy-boss-mechanic'),
       enemyStatuses: document.getElementById('enemy-statuses'),
       playerHpText: document.getElementById('player-hp-text'),
       playerHpFill: document.getElementById('player-hp-fill'),
       playerShieldFill: document.getElementById('player-shield-fill'),
       playerStatuses: document.getElementById('player-statuses'),
       combatTimer: document.getElementById('combat-timer'),
+      combatModifierBadge: document.getElementById('combat-modifier-badge'),
+      btnCombatPause: document.getElementById('btn-combat-pause'),
       btnSpeed1: document.getElementById('btn-speed-1'),
       btnSpeed2: document.getElementById('btn-speed-2'),
       encounterPanel: document.getElementById('encounter-panel'),
@@ -118,7 +181,14 @@ class ExpressoGame {
       encounterOptions: document.getElementById('encounter-options'),
       encounterFooter: document.getElementById('encounter-footer'),
       btnToggleEncounter: document.getElementById('btn-toggle-encounter'),
+      mapPanel: document.getElementById('map-panel'),
+      mapTitle: document.getElementById('map-title'),
+      mapSubtitle: document.getElementById('map-subtitle'),
+      mapModifierBadge: document.getElementById('map-modifier-badge'),
+      mapBody: document.getElementById('map-body'),
+      btnToggleMap: document.getElementById('btn-toggle-map'),
       stashPanel: document.querySelector('.stash-panel'),
+      synergyBar: document.getElementById('synergy-bar'),
       stashCount: document.getElementById('stash-count'),
       stashSlots: document.getElementById('stash-slots'),
       boardHint: document.getElementById('board-hint'),
@@ -167,6 +237,13 @@ class ExpressoGame {
       this.audio.unlock();
       this.setExplorationMode(!this.scene3d.exploring, { lockPointer: !this.scene3d.exploring });
     });
+    if (this.dom.btnJournal) {
+      this.dom.btnJournal.addEventListener('click', () => {
+        this.audio.unlock();
+        if (this.state.phase === 'combat') return;
+        this.openTravelJournal();
+      });
+    }
 
     this.dom.corridorPeekBtn.addEventListener('click', () => {
       this.audio.unlock();
@@ -203,6 +280,9 @@ class ExpressoGame {
       this.toggleEncounterMinimize();
     });
 
+    if (this.dom.btnCombatPause) {
+      this.dom.btnCombatPause.addEventListener('click', () => this.toggleCombatPause());
+    }
     this.dom.btnSpeed1.addEventListener('click', () => this.setCombatSpeed(1));
     this.dom.btnSpeed2.addEventListener('click', () => this.setCombatSpeed(2));
 
@@ -213,26 +293,6 @@ class ExpressoGame {
     });
     this.dom.btnToStash.addEventListener('click', () => this.moveSelectedToStash());
     this.dom.btnSellItem.addEventListener('click', () => this.sellSelectedItem());
-
-    this.dom.btnCloseInspector.addEventListener('click', () => this.closeCardInspector());
-    this.dom.inspectorOverlay.addEventListener('click', (ev) => {
-      if (ev.target === this.dom.inspectorOverlay) this.closeCardInspector();
-    });
-    this.dom.inspectorOverlay.addEventListener('contextmenu', (ev) => {
-      ev.preventDefault();
-      this.closeCardInspector();
-    });
-
-    // Interactive 2.5D card tilt on mouse move over the enlarged 2D card in Inspector
-    this.dom.inspectorStage.addEventListener('pointermove', (ev) => {
-      const rect = this.dom.inspectorCanvas.getBoundingClientRect();
-      const nx = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-      const ny = ((ev.clientY - rect.top) / rect.height) * 2 - 1;
-      this.dom.inspectorCanvas.style.transform = `rotateY(${(nx * 14).toFixed(2)}deg) rotateX(${(-ny * 12).toFixed(2)}deg) scale(1.02)`;
-    });
-    this.dom.inspectorStage.addEventListener('pointerleave', () => {
-      this.dom.inspectorCanvas.style.transform = 'rotateY(0deg) rotateX(0deg) scale(1)';
-    });
 
     // Global Drag & Drop Pointer Lifecycle
     window.addEventListener('pointermove', (ev) => this.handleGlobalPointerMove(ev));
@@ -305,7 +365,7 @@ class ExpressoGame {
       return;
     }
 
-    if (this.inspectorOpen) {
+    if (this.inspectorUI.isOpen()) {
       if (ev.key === 'Escape' || ev.key === 'i' || ev.key === 'I') {
         ev.preventDefault();
         this.closeCardInspector();
@@ -339,6 +399,22 @@ class ExpressoGame {
         return;
       }
       return;
+    }
+
+    if (this.reportContinueHandler && (ev.key === 'Enter' || ev.code === 'Space')) {
+      ev.preventDefault();
+      const fn = this.reportContinueHandler;
+      this.reportContinueHandler = null;
+      fn();
+      return;
+    }
+
+    if (this.state.phase === 'combat' && !this.helpModalOpen && !this.sigilChoiceOpen && !this.inspectorUI.isOpen()) {
+      if (ev.code === 'Space' || ev.key === 'p' || ev.key === 'P') {
+        ev.preventDefault();
+        this.toggleCombatPause();
+        return;
+      }
     }
 
     if (ev.key === 'i' || ev.key === 'I') {
@@ -376,7 +452,7 @@ class ExpressoGame {
     }
 
     // Inscryption-style Look-Right / Stand-Up from Table into Free-Walk!
-    if (!this.inCombat && this.state.phase !== 'combat' && !this.state.selected) {
+    if (!this.scene3d.inCombat && this.state.phase !== 'combat' && !this.state.selected) {
       if (ev.code === 'KeyS' || ev.code === 'ArrowDown') {
         ev.preventDefault();
         this.setExplorationMode(true, { lockPointer: true });
@@ -513,7 +589,11 @@ class ExpressoGame {
 
       case 'cabin_mirror':
         this.audio.playGhostNote(466.16, 0.06);
-        this.showExploreLore('O espelho octogonal reflete o lustre e o veludo carmesim... mas onde deveria estar o seu rosto, há apenas neblina e fumaça de carvão.');
+        if (!this.state.corridorFlags.mirrorUsed) {
+          this.openMirrorModal();
+        } else {
+          this.showExploreLore('O espelho octogonal agora reflete apenas neblina e fumaça de carvão. Seu reflexo já foi colhido nesta viagem.');
+        }
         break;
 
       case 'cabin_brake':
@@ -527,9 +607,19 @@ class ExpressoGame {
         this.audio.playSelect();
         this.showExploreLore(
           '📜 <strong>MANIFESTO DA COMPANHIA — LINHA NOTURNA Nº 1924</strong><br/>' +
-          'Nota rabiscada a lápis pelo Comissário: <em>“Guardei a relíquia de reserva no cofre do corredor. Caso eu esqueça, o segredo são os <strong>três últimos algarismos da Linha</strong>.”</em>',
-          8500
+          'Nota do Comissário: <em>“Guardei a relíquia de reserva no cofre do corredor. O segredo são os <strong>três últimos algarismos da Linha</strong>.”</em><br/>' +
+          '<button id="btn-manifest-journal" class="icon-btn" style="margin-top:8px;pointer-events:auto;">📖 Abrir Diário de Viagens</button>',
+          9500
         );
+        setTimeout(() => {
+          const jBtn = document.getElementById('btn-manifest-journal');
+          if (jBtn) {
+            jBtn.addEventListener('click', () => {
+              this.setExplorationMode(false, { silent: true });
+              this.openTravelJournal();
+            });
+          }
+        }, 0);
         break;
 
       case 'safe':
@@ -545,7 +635,23 @@ class ExpressoGame {
         const spinning = this.scene3d.toggleGramophoneSpin();
         if (spinning) {
           this.audio.playFanfare(false);
-          this.showExploreLore('🎵 A agulha toca o vinil carmesim: uma valsa fantasmagórica dos anos 1920 ecoa pelo corredor.');
+          if (this.state.corridorFlags.gramophoneWagon < this.state.wagon) {
+            this.state.corridorFlags.gramophoneWagon = this.state.wagon;
+            this.state.nextDuelBuff = {
+              id: 'gramophone_waltz',
+              shield: 10,
+              firstHaste: 1.0,
+              label: '🎵 Valsa (+10🛡 · +1s⚡)'
+            };
+            this.saveRunState();
+            this.refreshHUD();
+            this.showExploreLore(
+              '🎵 <strong>Sintonia de Valsa Ativada!</strong> A melodia dos anos 1920 fortalece sua concentração: <strong>+10 Escudo inicial</strong> e <strong>+1.0s Pressa</strong> na 1ª peça no próximo duelo!',
+              8000
+            );
+          } else {
+            this.showExploreLore('🎵 A valsa fantasmagórica ecoa pelo corredor. (Sintonia deste vagão já aproveitada.)');
+          }
         } else {
           this.audio.playSelect();
           this.showExploreLore('Você ergue a agulha de latão; o gramofone silencia, restando apenas o bater rítmico dos trilhos.');
@@ -555,13 +661,37 @@ class ExpressoGame {
 
       case 'clock':
         this.audio.playGhostNote(587.33, 0.06);
-        this.showExploreLore('🕰 Os ponteiros tremem cravados à meia-noite, mas o pêndulo de latão jamais para de oscilar.');
+        if (!this.state.corridorFlags.clockUsed) {
+          this.openClockModal();
+        } else {
+          this.showExploreLore('🕰 Os ponteiros já foram ajustados nesta viagem. O pêndulo de latão segue sua cadência eterna.');
+        }
         break;
 
       case 'door12': {
         this.audio.playKnock();
         const passenger = this.getCurrentPassenger();
-        this.showExploreLore(`🚪 <strong>Cabine XII:</strong> Atrás do vidro âmbar fosco, uma silhueta murmura sobre o próximo duelo — <em>${passenger.name}</em> aguarda sua vez.`);
+        const keyRelic = passenger.board?.[0] ? RELICS[passenger.board[0].id]?.name : 'Relíquia oculta';
+        const mechText = passenger.bossMechanic
+          ? `<strong>${passenger.bossMechanic.name}</strong> (${passenger.bossMechanic.shortDesc})`
+          : 'Tática desconhecida';
+        if (this.state.corridorFlags.door12Wagon < this.state.wagon) {
+          this.state.corridorFlags.door12Wagon = this.state.wagon;
+          this.state.obols += 2;
+          this.audio.playCoin();
+          this.saveRunState();
+          this.refreshAllViews();
+          this.showExploreLore(
+            `🚪 <strong>Cabine XII (Espionagem · +2 ◈):</strong> Você espia <em>${passenger.name}</em>!<br/>` +
+            `Regra do Chefe: ${mechText} · Peça-chave vista: <strong>${keyRelic}</strong>.`,
+            9000
+          );
+        } else {
+          this.showExploreLore(
+            `🚪 <strong>Cabine XII:</strong> <em>${passenger.name}</em> — ${mechText} · Peça-chave: <strong>${keyRelic}</strong>.`,
+            7500
+          );
+        }
         break;
       }
 
@@ -623,7 +753,7 @@ class ExpressoGame {
     this.scene3d.updateObolsVisual(this.state.obols);
 
     // Grant a Silver-tier (Prata) relic into Board or Maleta de Mão
-    const pool = RELIC_LIST.filter((r) => r.size <= 2);
+    const pool = SHOP_RELIC_LIST.filter((r) => r.size <= 2);
     const pick = pool[Math.floor(Math.random() * pool.length)];
     const rewardInst = createRelicInstance(pick.id, 1);
     const placed = this.acquireRelic(rewardInst);
@@ -651,89 +781,87 @@ class ExpressoGame {
   }
 
   hideTooltip() {
-    this.dom.tooltip.classList.add('hidden');
+    this.inspectorUI.hideTooltip();
   }
 
   // === AUTOMATIC SAVE & RESUME (LOCALSTORAGE) ===
 
   saveRunState() {
-    if (this.state.phase === 'title' || this.state.phase === 'gameover') return;
-    try {
-      const persistedPhase = this.state.phase === 'combat' ? 'duel_prep' : this.state.phase;
-      const payload = {
-        version: 1,
-        savedAt: Date.now(),
-        phase: persistedPhase,
-        wagon: this.state.wagon,
-        hour: this.state.hour,
-        obols: this.state.obols,
-        ticketNotches: this.state.ticketNotches,
-        maxTicketNotches: this.state.maxTicketNotches,
-        maxHp: this.state.maxHp,
-        combatSpeed: this.state.combatSpeed,
-        board: this.state.board.map((e) => ({
-          slot: e.slot,
-          instance: { ...e.instance }
-        })),
-        stash: this.state.stash.map((inst) => ({ ...inst })),
-        altarSacrificeUid: persistedPhase === 'altar' ? this.state.altarSacrificeUid : null,
-        starterChoices: persistedPhase === 'starter' ? this.state.starterChoices : null,
-        shopOffers: persistedPhase === 'shop' ? this.state.shopOffers : null,
-        corridorSafeUnlocked: Boolean(this.state.corridorSafeUnlocked)
-      };
-      localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
-    } catch {
-      // Ignore storage quota or private-mode restrictions gracefully
-    }
+    persistRunState(this.state);
   }
 
   loadSavedRun() {
-    try {
-      const raw = localStorage.getItem(SAVE_STORAGE_KEY);
-      if (!raw) return null;
-      const data = JSON.parse(raw);
-      if (!data || data.version !== 1 || !Array.isArray(data.board) || !Array.isArray(data.stash)) {
-        return null;
-      }
-      if (data.ticketNotches <= 0 || data.wagon < 1 || data.wagon > 5) {
-        return null;
-      }
-      // Validate all relic IDs exist
-      for (const entry of data.board) {
-        if (!entry?.instance || !RELICS[entry.instance.id]) return null;
-      }
-      for (const inst of data.stash) {
-        if (!inst || !RELICS[inst.id]) return null;
-      }
-      return data;
-    } catch {
-      return null;
-    }
+    return readSavedRun();
   }
 
   clearSavedRun() {
-    try {
-      localStorage.removeItem(SAVE_STORAGE_KEY);
-    } catch {
-      // Ignore
-    }
+    removeSavedRun();
   }
 
   setupInitialModal() {
+    const meta = loadMetaProgress();
     const saved = this.loadSavedRun();
+
+    // Inject Starter Kit Selector above main start button(s)
+    const kitSection = document.createElement('div');
+    kitSection.className = 'kit-selector-section';
+    const renderKitCards = (currMeta) => {
+      kitSection.innerHTML = `
+        <div class="kit-selector-title">🧳 ESCOLHA SEU KIT DE EMBARQUE</div>
+        <div class="kit-selector-grid">
+          ${STARTER_KITS.map((kit) => {
+            const unlocked = currMeta.unlockedKits.includes(kit.id);
+            const selected = currMeta.selectedKitId === kit.id;
+            const itemsLabel = kit.relicIds.map((id) => RELICS[id]?.name || id).join(' · ');
+            return `
+              <div class="kit-card${selected ? ' selected' : ''}${unlocked ? '' : ' locked'}" data-kit-id="${kit.id}">
+                <div class="kit-card-name">${unlocked ? (selected ? '✦ ' : '') : '🔒 '}${kit.name}</div>
+                <div class="kit-card-sub">${kit.subtitle}</div>
+                <div class="kit-card-items">${unlocked ? itemsLabel : `Desbloqueio: ${kit.unlockHint}`}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+      kitSection.querySelectorAll('.kit-card:not(.locked)').forEach((el) => {
+        el.addEventListener('click', () => {
+          this.audio.unlock();
+          this.audio.playSelect();
+          const updated = setSelectedKit(el.dataset.kitId);
+          renderKitCards(updated);
+        });
+      });
+    };
+    renderKitCards(meta);
+
+    const actionsWrap = document.createElement('div');
+    actionsWrap.className = 'modal-actions';
+
+    const btnJournal = document.createElement('button');
+    btnJournal.className = 'deco-btn secondary-btn';
+    btnJournal.textContent = '📖 DIÁRIO DE VIAGENS';
+    btnJournal.addEventListener('click', () => {
+      this.audio.unlock();
+      this.openTravelJournal(true);
+    });
+
     if (!saved) {
-      this.dom.btnStartGame.addEventListener('click', () => {
+      const btnStart = document.createElement('button');
+      btnStart.className = 'deco-btn primary-btn large-btn';
+      btnStart.textContent = 'EMBARCAR NO TREM';
+      btnStart.addEventListener('click', () => {
         this.audio.unlock();
         this.dom.modalOverlay.classList.add('hidden');
         this.startNewRun();
       });
+      this.dom.btnStartGame.before(kitSection);
+      this.dom.btnStartGame.replaceWith(actionsWrap);
+      actionsWrap.append(btnStart, btnJournal);
       return;
     }
 
     const romans = ['I', 'II', 'III', 'IV', 'V'];
     const wagonRoman = romans[Math.max(0, Math.min(4, saved.wagon - 1))];
-    const actionsWrap = document.createElement('div');
-    actionsWrap.className = 'modal-actions';
 
     const btnResume = document.createElement('button');
     btnResume.className = 'deco-btn primary-btn large-btn';
@@ -754,8 +882,169 @@ class ExpressoGame {
       this.startNewRun();
     });
 
+    this.dom.btnStartGame.before(kitSection);
     this.dom.btnStartGame.replaceWith(actionsWrap);
-    actionsWrap.append(btnResume, btnNew);
+    actionsWrap.append(btnResume, btnNew, btnJournal);
+  }
+
+  openClockModal() {
+    this.setExplorationMode(false, { silent: true });
+    this.helpModalOpen = true;
+    this.dom.modalOverlay.classList.remove('hidden');
+    this.dom.modalContent.innerHTML = `
+      <div class="deco-corner tl"></div><div class="deco-corner tr"></div>
+      <div class="deco-corner bl"></div><div class="deco-corner br"></div>
+      <div class="modal-eyebrow">CORREDOR · RELÓGIO DA MEIA-NOITE (1x POR VIAGEM)</div>
+      <h2 class="modal-title" style="font-size:1.65rem">ACERTAR OS PONTEIROS</h2>
+      <p class="modal-lead">Você gira a chave de latão do pêndulo. Escolha qual bênção temporal extrair para esta viagem:</p>
+      <div class="encounter-grid" style="margin-bottom:18px;text-align:left">
+        <div class="choice-card" id="clock-pick-hp">
+          <div>
+            <div class="choice-card-top"><span class="choice-tag" style="color:#6ee7b7;border-color:#6ee7b7">♥ FÔLEGO</span></div>
+            <div class="choice-title">+15 Essência Máxima</div>
+            <div class="choice-desc">Aumenta permanentemente sua Essência Máxima em +15 nesta viagem.</div>
+          </div>
+        </div>
+        <div class="choice-card" id="clock-pick-reroll">
+          <div>
+            <div class="choice-card-top"><span class="choice-tag" style="color:#ffe066;border-color:#ffe066">🔄 MERCADOR</span></div>
+            <div class="choice-title">Troca Gratuita na Loja</div>
+            <div class="choice-desc">A próxima troca de estoque no Carrinho de Bagagens não custará Óbolos.</div>
+          </div>
+        </div>
+      </div>
+      <button id="clock-close" class="deco-btn secondary-btn">DEIXAR PARA DEPOIS</button>
+    `;
+
+    const close = () => {
+      this.helpModalOpen = false;
+      this.dom.modalOverlay.classList.add('hidden');
+    };
+    document.getElementById('clock-pick-hp').addEventListener('click', () => {
+      this.state.corridorFlags.clockUsed = true;
+      this.state.maxHp += 15;
+      this.audio.playCoin();
+      this.saveRunState();
+      this.refreshAllViews();
+      this.spawnCenterBanner('🕰 +15 ESSÊNCIA MÁXIMA!', '#6ee7b7');
+      close();
+    });
+    document.getElementById('clock-pick-reroll').addEventListener('click', () => {
+      this.state.corridorFlags.clockUsed = true;
+      this.state.corridorFlags.freeShopReroll = true;
+      this.audio.playCoin();
+      this.saveRunState();
+      this.refreshAllViews();
+      this.spawnCenterBanner('🕰 PRÓXIMA TROCA DE ESTOQUE GRÁTIS!', '#ffe066');
+      close();
+    });
+    document.getElementById('clock-close').addEventListener('click', close);
+  }
+
+  openMirrorModal() {
+    this.setExplorationMode(false, { silent: true });
+    this.helpModalOpen = true;
+    const bronzes = [...this.state.board.map((e) => e.instance), ...this.state.stash]
+      .filter((i) => i.tier === 0 && !RELICS[i.id]?.cursed);
+    const canPay = this.state.ticketNotches > 1;
+
+    this.dom.modalOverlay.classList.remove('hidden');
+    this.dom.modalContent.innerHTML = `
+      <div class="deco-corner tl"></div><div class="deco-corner tr"></div>
+      <div class="deco-corner bl"></div><div class="deco-corner br"></div>
+      <div class="modal-eyebrow">CABINE XIII · ESPELHO OCTOGONAL (1x POR VIAGEM)</div>
+      <h2 class="modal-title" style="font-size:1.65rem">REFLEXO DA LEMBRANÇA</h2>
+      <p class="modal-lead">
+        ${!canPay
+          ? 'Seu Bilhete tem apenas 1 marca restante — o espelho recusa o sacrifício.'
+          : bronzes.length === 0
+            ? 'Você não possui nenhuma relíquia Bronze elegível para duplicar no momento.'
+            : 'Pague <strong>-1 marca no Bilhete</strong> para duplicar 1 relíquia Bronze (fundindo-a imediatamente em Prata!):'}
+      </p>
+      <div class="encounter-grid" style="margin-bottom:16px;text-align:left">
+        ${canPay ? bronzes.map((inst) => {
+          const def = RELICS[inst.id];
+          return `
+            <div class="choice-card mirror-pick" data-uid="${inst.uid}">
+              <div>
+                <div class="choice-card-top"><span class="choice-tag tier-Bronze">DUPLICAR → PRATA</span></div>
+                <div class="choice-title">${def.name}</div>
+                <div class="choice-desc">${def.describe(1)}</div>
+              </div>
+            </div>
+          `;
+        }).join('') : ''}
+      </div>
+      <button id="mirror-close" class="deco-btn secondary-btn">AFASTAR-SE DO ESPELHO</button>
+    `;
+
+    const close = () => {
+      this.helpModalOpen = false;
+      this.dom.modalOverlay.classList.add('hidden');
+    };
+    this.dom.modalContent.querySelectorAll('.mirror-pick').forEach((el) => {
+      el.addEventListener('click', () => {
+        const inst = this.findInstanceByUid(el.dataset.uid);
+        if (!inst || this.state.ticketNotches <= 1) return;
+        this.state.corridorFlags.mirrorUsed = true;
+        close();
+        this.punchPlayerTicket();
+        const copy = createRelicInstance(inst.id, 0, inst.sigil);
+        this.acquireRelic(copy);
+        this.saveRunState();
+        this.refreshAllViews();
+      });
+    });
+    document.getElementById('mirror-close').addEventListener('click', close);
+  }
+
+  openTravelJournal(returnToTitle = false) {
+    const meta = loadMetaProgress();
+    const prevHtml = returnToTitle ? this.dom.modalContent.innerHTML : null;
+    this.helpModalOpen = !returnToTitle;
+    this.dom.modalOverlay.classList.remove('hidden');
+
+    const totalCatalog = RELIC_LIST.length;
+    const discoveredSet = new Set(meta.discoveredRelics);
+    const bossesSet = new Set(meta.defeatedBosses);
+
+    this.dom.modalContent.innerHTML = `
+      <div class="deco-corner tl"></div><div class="deco-corner tr"></div>
+      <div class="deco-corner bl"></div><div class="deco-corner br"></div>
+      <div class="modal-eyebrow">REGISTRO PERMANENTE · EXPRESSO DO ALÉM</div>
+      <h2 class="modal-title" style="font-size:1.75rem">📖 DIÁRIO DE VIAGENS</h2>
+      <div class="journal-stats-grid">
+        <div class="journal-stat-box"><div class="journal-stat-val">${meta.totalRuns}</div><div class="journal-stat-label">VIAGENS</div></div>
+        <div class="journal-stat-box"><div class="journal-stat-val">${meta.victories}</div><div class="journal-stat-label">VITÓRIAS</div></div>
+        <div class="journal-stat-box"><div class="journal-stat-val">${meta.bestWagonReached} / 5</div><div class="journal-stat-label">MELHOR VAGÃO</div></div>
+        <div class="journal-stat-box"><div class="journal-stat-val">${meta.totalDuelsWon}</div><div class="journal-stat-label">DUELOS VENCIDOS</div></div>
+      </div>
+      <p style="font-family:'Cinzel',serif;font-size:0.85rem;color:var(--brass-bright);margin-top:8px;">
+        RELÍQUIAS DESCOBERTAS (${discoveredSet.size} / ${totalCatalog}) · CHEFES DERROTADOS (${bossesSet.size} / ${PASSENGERS.length})
+      </p>
+      <div class="journal-relics-list">
+        ${RELIC_LIST.map((r) => {
+          const seen = discoveredSet.has(r.id);
+          return `<span class="journal-relic-chip${seen ? '' : ' undiscovered'}">${seen ? `✦ ${r.name}` : '???'}</span>`;
+        }).join('')}
+      </div>
+      <div class="modal-actions" style="margin-top:18px;">
+        <button id="btn-close-journal" class="deco-btn primary-btn">${returnToTitle ? 'VOLTAR AO EMBARQUE' : 'FECHAR DIÁRIO'}</button>
+      </div>
+    `;
+
+    document.getElementById('btn-close-journal').addEventListener('click', () => {
+      this.audio.playSelect();
+      if (returnToTitle && prevHtml) {
+        this.dom.modalContent.innerHTML = prevHtml;
+        this.dom.btnStartGame = document.getElementById('btn-start-game');
+        // Re-bind title modal buttons cleanly
+        window.location.reload();
+      } else {
+        this.helpModalOpen = false;
+        this.dom.modalOverlay.classList.add('hidden');
+      }
+    });
   }
 
   restoreSavedRun(saved) {
@@ -780,12 +1069,31 @@ class ExpressoGame {
     this.state.starterChoices = saved.starterChoices || null;
     this.state.shopOffers = saved.shopOffers || null;
     this.state.corridorSafeUnlocked = Boolean(saved.corridorSafeUnlocked);
+    this.state.wagonMap = saved.wagonMap || null;
+    this.state.currentNodeId = saved.currentNodeId || null;
+    this.state.mapSeed = saved.mapSeed ?? null;
+    this.state.activeDuelMode = saved.activeDuelMode || 'boss';
+    this.state.seenEvents = Array.isArray(saved.seenEvents) ? [...saved.seenEvents] : [];
+    this.state.wagonModifier = saved.wagonModifier || getWagonModifier(this.state.wagon).id;
+    this.state.currentEnemy = saved.currentEnemy || null;
+    this.state.activeEventId = saved.activeEventId || null;
+    this.state.corridorFlags = {
+      door12Wagon: 0,
+      gramophoneWagon: 0,
+      clockUsed: false,
+      mirrorUsed: false,
+      freeShopReroll: false,
+      ...(saved.corridorFlags || {})
+    };
+    this.state.nextDuelBuff = saved.nextDuelBuff || null;
     this.scene3d.setSafeOpened(this.state.corridorSafeUnlocked);
+    this.scene3d.setWagonBiome(this.state.wagon);
     this.setCombatSpeed(saved.combatSpeed === 2 ? 2 : 1);
 
     this.scene3d.updateTicketVisual(this.state.ticketNotches, this.state.maxTicketNotches);
     this.scene3d.updateObolsVisual(this.state.obols);
     this.dom.combatHud.classList.add('hidden');
+    this.mapUI.hide();
 
     switch (saved.phase) {
       case 'starter':
@@ -800,11 +1108,21 @@ class ExpressoGame {
       case 'forge':
         this.openUpgradeForge();
         break;
-      case 'duel_prep':
-        this.prepareDuel();
+      case 'event': {
+        const restoredEv = this.state.activeEventId ? getEventById(this.state.activeEventId) : null;
+        if (restoredEv) {
+          this.openNarrativeEvent(restoredEv);
+        } else {
+          this.openWagonMap();
+        }
         break;
+      }
+      case 'duel_prep':
+        this.prepareDuel(this.state.currentEnemy);
+        break;
+      case 'map':
       default:
-        this.enterHour(this.state.hour || 1);
+        this.openWagonMap();
         break;
     }
 
@@ -826,14 +1144,37 @@ class ExpressoGame {
     this.state.starterChoices = null;
     this.state.shopOffers = null;
     this.state.corridorSafeUnlocked = false;
+    this.state.wagonMap = null;
+    this.state.currentNodeId = null;
+    this.state.mapSeed = null;
+    this.state.activeDuelMode = 'boss';
+    this.state.seenEvents = [];
+    this.state.wagonModifier = getWagonModifier(1).id;
+    this.state.currentEnemy = null;
+    this.state.activeEventId = null;
+    this.state.corridorFlags = {
+      door12Wagon: 0,
+      gramophoneWagon: 0,
+      clockUsed: false,
+      mirrorUsed: false,
+      freeShopReroll: false
+    };
+    this.state.nextDuelBuff = null;
     this.scene3d.setSafeOpened(false);
     this.setExplorationMode(false, { silent: true });
     this.dom.combatHud.classList.add('hidden');
+    this.mapUI.hide();
 
-    // Give starter Art Deco synergy kit on the mahogany table
-    this.placeOnBoard(createRelicInstance('relogio_bolso', 0), 2, { skipSave: true });
-    this.placeOnBoard(createRelicInstance('chave_quarto13', 0), 3, { skipSave: true });
-    this.placeOnBoard(createRelicInstance('isqueiro_latao', 0), 4, { skipSave: true });
+    // Record run start & equip chosen Starter Kit from Meta-Progression
+    const meta = recordRunStart();
+    const chosenKit = STARTER_KITS.find((k) => k.id === meta.selectedKitId) || STARTER_KITS[0];
+    let slotCursor = 2;
+    for (const rId of chosenKit.relicIds) {
+      if (!RELICS[rId]) continue;
+      this.placeOnBoard(createRelicInstance(rId, 0), slotCursor, { skipSave: true });
+      recordRelicDiscovered(rId);
+      slotCursor += RELICS[rId].size;
+    }
 
     this.scene3d.updateTicketVisual(4, 4);
     this.scene3d.updateObolsVisual(this.state.obols);
@@ -843,54 +1184,44 @@ class ExpressoGame {
 
   say(quote) {
     this.dom.dialogue.textContent = quote;
-    this.scene3d.triggerConductorNod();
+    this.scene3d.triggerConductorSpeak();
+  }
+
+  syncConductorDread(phase2Override = false) {
+    if (!this.scene3d) return;
+    if (phase2Override) {
+      this.scene3d.setConductorDreadLevel(1.0);
+      return;
+    }
+    const maxN = Math.max(1, this.state.maxTicketNotches || 4);
+    const missingRatio = Math.max(0, Math.min(1, 1 - this.state.ticketNotches / maxN));
+    const wagonPressure = Math.max(0, (this.state.wagon - 1) * 0.08);
+    this.scene3d.setConductorDreadLevel(Math.min(0.92, missingRatio * 0.85 + wagonPressure));
   }
 
   getCurrentPassenger() {
     return PASSENGERS[Math.min(PASSENGERS.length - 1, this.state.wagon - 1)];
   }
 
+  getActiveOpponent() {
+    if (this.state.currentEnemy) {
+      return this.state.currentEnemy;
+    }
+    return this.getCurrentPassenger();
+  }
+
+  getActiveWagonModifier() {
+    return getWagonModifierById(this.state.wagonModifier) || getWagonModifier(this.state.wagon);
+  }
+
   // === BOARD & STASH PLACEMENT, DIRECT SWAP + CASCADE AUTO-MERGE ===
 
   findDuplicateRelic(relicId, tier, excludeUid = null) {
-    if (tier >= 2) return null; // Ouro is max tier
-    for (const entry of this.state.board) {
-      if (entry.instance.uid !== excludeUid && entry.instance.id === relicId && entry.instance.tier === tier) {
-        return { location: 'board', target: entry.instance };
-      }
-    }
-    for (const inst of this.state.stash) {
-      if (inst.uid !== excludeUid && inst.id === relicId && inst.tier === tier) {
-        return { location: 'stash', target: inst };
-      }
-    }
-    return null;
+    return findDuplicateInState(this.state, relicId, tier, excludeUid);
   }
 
   previewMergeTier(relicId, startTier) {
-    let currTier = startTier;
-    const usedUids = new Set();
-    while (currTier < 2) {
-      let found = null;
-      for (const entry of this.state.board) {
-        if (!usedUids.has(entry.instance.uid) && entry.instance.id === relicId && entry.instance.tier === currTier) {
-          found = entry.instance;
-          break;
-        }
-      }
-      if (!found) {
-        for (const inst of this.state.stash) {
-          if (!usedUids.has(inst.uid) && inst.id === relicId && inst.tier === currTier) {
-            found = inst;
-            break;
-          }
-        }
-      }
-      if (!found) break;
-      usedUids.add(found.uid);
-      currTier += 1;
-    }
-    return currTier > startTier ? currTier : null;
+    return previewMergeInState(this.state, relicId, startTier);
   }
 
   mergeInstancesWithCascade(primaryInst, consumedInst, onComplete = null) {
@@ -933,6 +1264,9 @@ class ExpressoGame {
   }
 
   promptSigilMergeChoice(relicInst, sigilA, sigilB, onPick) {
+    if (this.scene3d.exploring) {
+      this.setExplorationMode(false, { silent: true });
+    }
     this.sigilChoiceOpen = true;
     this.hideTooltip();
     const def = RELICS[relicInst.id];
@@ -982,6 +1316,7 @@ class ExpressoGame {
   }
 
   acquireRelic(newInst, onDone = null) {
+    recordRelicDiscovered(newInst.id);
     // Auto-merge matching ID + Tier into next Tier with cascade support (Bronze -> Prata -> Ouro)!
     const dup = this.findDuplicateRelic(newInst.id, newInst.tier);
     if (dup) {
@@ -1015,108 +1350,21 @@ class ExpressoGame {
   }
 
   findFreeBoardSlot(size, preferredSlot = 0) {
-    const candidates = [];
-    for (let s = 0; s <= 8 - size; s++) {
-      if (this.getOverlappingBoardEntries(s, size).length === 0) {
-        candidates.push(s);
-      }
-    }
-    if (candidates.length === 0) return -1;
-    candidates.sort((a, b) => Math.abs(a - preferredSlot) - Math.abs(b - preferredSlot) || a - b);
-    return candidates[0];
+    return findFreeSlotOnBoard(this.state.board, size, preferredSlot);
   }
 
   getOverlappingBoardEntries(slot, size, ignoreUid = null) {
-    const end = slot + size;
-    return this.state.board.filter((entry) => {
-      if (entry.instance.uid === ignoreUid) return false;
-      const eStart = entry.slot;
-      const eEnd = entry.slot + RELICS[entry.instance.id].size;
-      return slot < eEnd && end > eStart;
-    });
+    return getOverlapsOnBoard(this.state.board, slot, size, ignoreUid);
   }
 
   placeOnBoard(instance, rawSlot, options = {}) {
-    const size = RELICS[instance.id].size;
-    const slot = Math.max(0, Math.min(8 - size, rawSlot));
-    if (slot < 0 || slot + size > 8) return false;
-
-    // Snapshot for atomic rollback if displaced items cannot fit
-    const prevBoard = this.state.board.map((e) => ({ slot: e.slot, instance: e.instance }));
-    const prevStash = [...this.state.stash];
-
-    const originBoardEntry = this.state.board.find((e) => e.instance.uid === instance.uid);
-    const originStashIdx = this.state.stash.findIndex((i) => i.uid === instance.uid);
-    const overlaps = this.getOverlappingBoardEntries(slot, size, instance.uid);
-
-    // Remove moving instance & displaced overlaps from current positions
-    const displacedIds = new Set(overlaps.map((o) => o.instance.uid));
-    displacedIds.add(instance.uid);
-
-    this.state.board = this.state.board.filter((e) => !displacedIds.has(e.instance.uid));
-    this.state.stash = this.state.stash.filter((i) => i.uid !== instance.uid);
-
-    // Place moving instance at target slot
-    this.state.board.push({ slot, instance });
-
-    // Sort displaced items largest-first so 2/3-slot pieces claim contiguous spaces before 1-slot pieces
-    const sortedOverlaps = [...overlaps].sort(
-      (a, b) => RELICS[b.instance.id].size - RELICS[a.instance.id].size || a.slot - b.slot
-    );
-
-    let stashInsertUsed = false;
-    for (const ov of sortedOverlaps) {
-      const ovSize = RELICS[ov.instance.id].size;
-
-      if (originBoardEntry) {
-        // Board -> Board move: prefer swapping onto the freed board slot(s) first!
-        const freeSlot = this.findFreeBoardSlot(ovSize, originBoardEntry.slot);
-        if (freeSlot !== -1) {
-          this.state.board.push({ slot: freeSlot, instance: ov.instance });
-          continue;
-        }
-        if (this.state.stash.length < 6) {
-          this.state.stash.push(ov.instance);
-          continue;
-        }
-      } else if (originStashIdx !== -1) {
-        // Stash -> Board move: swap first displaced piece directly into the vacated stash slot,
-        // and spill any extra displaced pieces onto free board slots if stash reaches 6/6!
-        if (this.state.stash.length < 6) {
-          if (!stashInsertUsed) {
-            const insertAt = Math.min(originStashIdx, this.state.stash.length);
-            this.state.stash.splice(insertAt, 0, ov.instance);
-            stashInsertUsed = true;
-          } else {
-            this.state.stash.push(ov.instance);
-          }
-          continue;
-        }
-        const freeSlot = this.findFreeBoardSlot(ovSize, ov.slot);
-        if (freeSlot !== -1) {
-          this.state.board.push({ slot: freeSlot, instance: ov.instance });
-          continue;
-        }
-      } else {
-        const freeSlot = this.findFreeBoardSlot(ovSize, ov.slot);
-        if (freeSlot !== -1) {
-          this.state.board.push({ slot: freeSlot, instance: ov.instance });
-          continue;
-        }
-        if (this.state.stash.length < 6) {
-          this.state.stash.push(ov.instance);
-          continue;
-        }
+    const res = placeOnBoardInState(this.state, instance, rawSlot);
+    if (!res.ok) {
+      if (res.reason === 'no_space') {
+        this.say('“Não há espaço suficiente na mesa e na maleta para deslocar essas peças.”');
       }
-
-      // Rollback cleanly if impossible
-      this.state.board = prevBoard;
-      this.state.stash = prevStash;
-      this.say('“Não há espaço suficiente na mesa e na maleta para deslocar essas peças.”');
       return false;
     }
-
-    this.state.board.sort((a, b) => a.slot - b.slot);
     if (!options.skipSave) {
       this.saveRunState();
     }
@@ -1344,7 +1592,11 @@ class ExpressoGame {
 
   handle3DRelicClick(rud, clickedSlot = null) {
     this.audio.unlock();
-    if (this.state.phase === 'combat' || rud.side !== 'player') return;
+    if (this.state.phase === 'combat') {
+      this.openCardInspectorFrom3D(rud);
+      return;
+    }
+    if (rud.side !== 'player') return;
 
     if (this.state.phase === 'altar') {
       this.handleAltarRelicPick(rud.uid);
@@ -1391,18 +1643,11 @@ class ExpressoGame {
   }
 
   findInstanceByUid(uid) {
-    for (const e of this.state.board) {
-      if (e.instance.uid === uid) return e.instance;
-    }
-    for (const s of this.state.stash) {
-      if (s.uid === uid) return s;
-    }
-    return null;
+    return findInstanceInState(this.state, uid);
   }
 
   removeInstanceEverywhere(uid) {
-    this.state.board = this.state.board.filter((e) => e.instance.uid !== uid);
-    this.state.stash = this.state.stash.filter((i) => i.uid !== uid);
+    removeInstanceInState(this.state, uid);
   }
 
   moveSelectedToStash() {
@@ -1434,6 +1679,10 @@ class ExpressoGame {
       return;
     }
     const def = RELICS[inst.id];
+    if (def.cursed) {
+      this.say('“Uma maldição não pode ser vendida... apenas sacrificada no Altar do Picotador.”');
+      return;
+    }
     const refund = Math.max(2, Math.floor(def.cost * 0.5) + inst.tier * 2);
     this.removeInstanceEverywhere(inst.uid);
     this.state.obols += refund;
@@ -1454,10 +1703,11 @@ class ExpressoGame {
     }
   }
 
-  // === PROGRESSION: WAGON HOURS (1 -> 2 -> 3 DUEL) ===
+  // === PROGRESSION: PROCEDURAL WAGON MAP ===
 
   presentStarterKitChoice(restoredChoices = null) {
     this.state.phase = 'starter';
+    this.mapUI.hide();
     this.say('“Antes da primeira estação, escolha uma bagagem esquecida no corredor...”');
     const starters = restoredChoices || [
       createRelicInstance('gramofone', 0),
@@ -1472,122 +1722,337 @@ class ExpressoGame {
       'Escolha 1 relíquia Média (2 slots) gratuita para ancorar sua mesa:',
       starters.map((inst) => this.buildRelicCardConfig(inst, 0, () => {
         this.state.starterChoices = null;
-        this.acquireRelic(inst, () => this.enterHour(1));
+        this.acquireRelic(inst, () => this.openWagonMap());
       })),
       []
     );
   }
 
-  enterHour(hourNum) {
-    this.state.hour = hourNum;
+  openWagonMap() {
+    this.state.phase = 'map';
     this.state.selected = null;
-    if (hourNum === 1) {
-      this.scene3d.setWagonBiome(this.state.wagon);
-    }
     this.state.shopOffers = null;
     this.state.altarSacrificeUid = null;
+    this.state.currentEnemy = null;
+    this.state.activeEventId = null;
+    this.dom.encounterPanel.classList.add('hidden');
+    this.dom.combatHud.classList.add('hidden');
+    this.hideTooltip();
 
-    if (hourNum === 1) {
-      this.state.phase = 'choice';
-      this.say(`“Vagão ${this.state.wagon}. Duas cabines estão destrancadas à sua frente.”`);
-      this.showEncounter(
-        `Vagão ${this.state.wagon} · Parada 1`,
-        'Escolha qual cabine visitar antes de seguir pelo corredor:',
-        [
-          {
-            tag: 'MERCADOR',
-            title: 'Carrinho de Bagagens',
-            desc: 'Compre relíquias de 1, 2 e 3 slots usando seus Óbolos (duplicatas fundem!).',
-            metaLeft: '4 Relíquias à venda',
-            metaRight: `Você tem ${this.state.obols} ◈`,
-            onClick: () => this.openMerchant()
-          },
-          {
-            tag: 'CARIDADE SOMBRIA',
-            title: 'Achados & Perdidos',
-            desc: 'Receba 1 Relíquia aleatória gratuita e +3 Óbolos de Latão.',
-            metaLeft: '+1 Relíquia + 3 ◈',
-            metaRight: 'Sem custo',
-            onClick: () => {
-              const pool = RELIC_LIST.filter((r) => (this.state.wagon >= 2 ? true : r.size <= 2));
-              const pick = pool[Math.floor(Math.random() * pool.length)];
-              const tier = this.state.wagon >= 4 && Math.random() < 0.35 ? 1 : 0;
-              this.state.obols += 3;
-              const created = createRelicInstance(pick.id, tier);
-              if (!this.acquireRelic(created, () => this.enterHour(2))) {
-                this.enterHour(2);
-              }
-            }
-          },
-          {
-            tag: 'VAGÃO-RESTAURANTE',
-            title: 'Chá da Meia-Noite',
-            desc: 'Aumenta sua Essência Máxima permanente em +30 e rende +5 Óbolos.',
-            metaLeft: '+30 Vida Máx',
-            metaRight: '+5 ◈ Óbolos',
-            onClick: () => {
-              this.state.maxHp += 30;
-              this.state.obols += 5;
-              this.audio.playCoin();
-              this.enterHour(2);
-            }
-          }
-        ],
-        []
-      );
-    } else if (hourNum === 2) {
-      this.state.phase = 'choice';
-      this.say('“Mais adiante, o som do picotador ecoa entre as sombras...”');
-      this.showEncounter(
-        `Vagão ${this.state.wagon} · Parada 2 (Rituais)`,
-        'Fortaleça suas peças com rituais dignos de Inscryption ou aprimoramentos de raridade:',
-        [
-          {
-            tag: 'RITUAL INSCRYPTION',
-            title: 'Altar do Picotador de Sigilos',
-            desc: 'Sacrifique uma relíquia para gravar o Sigilo oculto dela em outra relíquia sua!',
-            metaLeft: 'Transfere Sigilo',
-            metaRight: 'Requer 2+ peças',
-            disabled: (this.state.board.length + this.state.stash.length) < 2,
-            onClick: () => this.openSigilAltar(false)
-          },
-          {
-            tag: 'FORJA ART DÉCO',
-            title: 'Polidor de Latão',
-            desc: 'Aprimore 1 relíquia sua para o próximo nível (Bronze → Prata → Ouro).',
-            metaLeft: 'Upgrade de Raridade',
-            metaRight: 'Grátis',
-            onClick: () => this.openUpgradeForge()
-          },
-          {
-            tag: 'PACTO DO BILHETE',
-            title: 'Aposta com o Bilheteiro',
-            desc: 'Permita que o Bilheteiro fure 1 marca do seu Bilhete em troca de uma Relíquia Grande (Prata) + 7 Óbolos!',
-            metaLeft: '-1 Furo no Bilhete',
-            metaRight: 'Relíquia 3-Slots Prata + 7◈',
-            disabled: this.state.ticketNotches <= 1,
-            onClick: () => {
-              this.punchPlayerTicket();
-              this.state.obols += 7;
-              const larges = RELIC_LIST.filter((r) => r.size === 3);
-              const pick = larges[Math.floor(Math.random() * larges.length)];
-              const sigKeys = Object.keys(SIGILS);
-              const randSigil = sigKeys[Math.floor(Math.random() * sigKeys.length)];
-              const created = createRelicInstance(pick.id, 1, randSigil);
-              if (!this.acquireRelic(created, () => this.enterHour(3))) {
-                this.enterHour(3);
-              }
-            }
-          }
-        ],
-        []
-      );
-    } else {
-      this.prepareDuel();
+    const isNewWagonMap = !this.state.wagonMap || this.state.wagonMap.wagon !== this.state.wagon;
+    if (isNewWagonMap) {
+      const seed = Date.now() ^ (this.state.wagon * 2654435761);
+      this.state.wagonMap = generateWagonMap(this.state.wagon, seed);
+      this.state.mapSeed = this.state.wagonMap.seed;
+      this.state.currentNodeId = null;
+      this.state.wagonModifier = getWagonModifier(this.state.wagon).id;
+      this.scene3d.setWagonBiome(this.state.wagon);
+    } else if (!this.state.wagonModifier) {
+      this.state.wagonModifier = getWagonModifier(this.state.wagon).id;
+    }
+
+    const romans = ['I', 'II', 'III', 'IV', 'V'];
+    const wagonRoman = romans[Math.max(0, Math.min(4, this.state.wagon - 1))];
+    const boss = this.getCurrentPassenger();
+    const modifier = this.getActiveWagonModifier();
+
+    this.mapUI.render(this.state.wagonMap, this.state.currentNodeId, {
+      wagonRoman,
+      bossName: boss.name,
+      modifier
+    });
+    this.mapUI.show();
+
+    if (isNewWagonMap) {
+      this.say(`“Vagão ${this.state.wagon} (${modifier.name}). Consulte o itinerário sobre o mogno até ${boss.name}.”`);
     }
 
     this.saveRunState();
     this.refreshAllViews();
+  }
+
+  enterMapNode(node) {
+    if (!node || !this.state.wagonMap) return;
+    const reachable = getReachableNodeIds(this.state.wagonMap, this.state.currentNodeId);
+    if (!reachable.includes(node.id)) return;
+
+    const targetNode = this.state.wagonMap.nodes[node.id];
+    if (!targetNode) return;
+
+    this.audio.playSelect();
+    targetNode.visited = true;
+    this.state.currentNodeId = targetNode.id;
+    this.state.hour = targetNode.row + 1;
+    this.mapUI.hide();
+    this.saveRunState();
+
+    switch (targetNode.type) {
+      case 'shop':
+        this.openMerchant();
+        break;
+      case 'altar':
+        this.openSigilAltar(false);
+        break;
+      case 'forge':
+        this.openUpgradeForge();
+        break;
+      case 'rest':
+        this.state.maxHp += 30;
+        this.state.obols += 5;
+        this.audio.playCoin();
+        this.spawnCenterBanner('☕ CHÁ DA MEIA-NOITE · +30 ESSÊNCIA MÁX · +5 ◈', '#6ee7b7');
+        this.say('“O chá quente acalma os nervos antes do próximo trecho.”');
+        this.openWagonMap();
+        break;
+      case 'treasure': {
+        const pool = SHOP_RELIC_LIST.filter((r) => (this.state.wagon >= 2 ? true : r.size <= 2));
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        const tier = this.state.wagon >= 4 && Math.random() < 0.35 ? 1 : 0;
+        this.state.obols += 3;
+        this.audio.playCoin();
+        const created = createRelicInstance(pick.id, tier);
+        if (!this.acquireRelic(created, () => this.openWagonMap())) {
+          this.openWagonMap();
+        }
+        break;
+      }
+      case 'pact':
+        this.openPactEncounter();
+        break;
+      case 'event': {
+        const ev = pickRandomEvent(this.state.seenEvents);
+        if (!this.state.seenEvents.includes(ev.id)) {
+          this.state.seenEvents.push(ev.id);
+        }
+        this.state.activeEventId = ev.id;
+        this.openNarrativeEvent(ev);
+        break;
+      }
+      case 'duel':
+        this.state.activeDuelMode = 'duel';
+        this.state.currentEnemy = generateEnemyEncounter(this.state.wagon, false);
+        this.prepareDuel(this.state.currentEnemy);
+        break;
+      case 'elite':
+        this.state.activeDuelMode = 'elite';
+        this.state.currentEnemy = generateEnemyEncounter(this.state.wagon, true);
+        this.prepareDuel(this.state.currentEnemy);
+        break;
+      case 'boss':
+        this.state.activeDuelMode = 'boss';
+        this.state.currentEnemy = buildBossEncounter(this.state.wagon);
+        this.prepareDuel(this.state.currentEnemy);
+        break;
+      default:
+        this.openWagonMap();
+        break;
+    }
+  }
+
+  openPactEncounter() {
+    this.state.phase = 'choice';
+    this.say('“Um furo no seu bilhete em troca de um artefato raro... aceita a aposta?”');
+    this.showEncounter(
+      'Pacto do Bilhete',
+      'O Bilheteiro estende o picotador de latão sobre a mesa:',
+      [
+        {
+          tag: 'PACTO DO BILHETE',
+          title: 'Aceitar o Furo',
+          desc: 'Permita que o Bilheteiro fure 1 marca do seu Bilhete em troca de uma Relíquia Grande (Prata) com Sigilo + 7 Óbolos!',
+          metaLeft: '-1 Furo no Bilhete',
+          metaRight: 'Relíquia 3-Slots Prata + 7◈',
+          disabled: this.state.ticketNotches <= 1,
+          onClick: () => {
+            this.punchPlayerTicket();
+            this.state.obols += 7;
+            const larges = SHOP_RELIC_LIST.filter((r) => r.size === 3);
+            const pick = larges[Math.floor(Math.random() * larges.length)];
+            const sigKeys = Object.keys(SIGILS);
+            const randSigil = sigKeys[Math.floor(Math.random() * sigKeys.length)];
+            const created = createRelicInstance(pick.id, 1, randSigil);
+            // Pact tradeoff: slips 1 random Cursed Card into stash if space permits
+            if (this.state.stash.length < 6) {
+              const cursedId = CURSED_RELIC_IDS[Math.floor(Math.random() * CURSED_RELIC_IDS.length)];
+              this.state.stash.push(createRelicInstance(cursedId, 0));
+            }
+            if (!this.acquireRelic(created, () => this.openWagonMap())) {
+              this.openWagonMap();
+            }
+          }
+        },
+        {
+          tag: 'CAUTELA',
+          title: 'Recusar e Voltar ao Itinerário',
+          desc: 'Guarde seu Bilhete intacto e siga viagem pelo corredor.',
+          metaLeft: 'Sem risco',
+          metaRight: 'Seguir →',
+          onClick: () => this.openWagonMap()
+        }
+      ],
+      []
+    );
+    this.saveRunState();
+    this.refreshAllViews();
+  }
+
+  openNarrativeEvent(ev) {
+    this.state.phase = 'event';
+    this.state.activeEventId = ev.id;
+    this.say(ev.quote);
+    this.showEncounter(
+      ev.title,
+      ev.subtitle,
+      ev.choices.map((ch) => ({
+        tag: ch.tag,
+        title: ch.title,
+        desc: ch.desc,
+        metaLeft: ch.metaLeft,
+        metaRight: ch.metaRight,
+        disabled: typeof ch.disabled === 'function' ? ch.disabled(this.state) : false,
+        onClick: () => this.resolveNarrativeEventChoice(ev.id, ch.id)
+      })),
+      []
+    );
+    this.saveRunState();
+    this.refreshAllViews();
+  }
+
+  resolveNarrativeEventChoice(eventId, choiceId) {
+    this.state.activeEventId = null;
+
+    const grantRandomRelic = (tier = 0) => {
+      const pool = SHOP_RELIC_LIST.filter((r) => (this.state.wagon >= 2 ? true : r.size <= 2));
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      const inst = createRelicInstance(pick.id, tier);
+      if (!this.acquireRelic(inst, () => this.openWagonMap())) {
+        this.openWagonMap();
+      }
+    };
+
+    switch (`${eventId}:${choiceId}`) {
+      case 'passageiro_perdido:help':
+        this.state.obols = Math.max(0, this.state.obols - 4);
+        this.state.maxHp += 15;
+        this.audio.playCoin();
+        this.spawnCenterBanner('✦ +15 ESSÊNCIA MÁX & +1 RELÍQUIA!', '#6ee7b7');
+        grantRandomRelic(this.state.wagon >= 4 && Math.random() < 0.35 ? 1 : 0);
+        return;
+      case 'passageiro_perdido:loot':
+        if (Math.random() < 0.6) {
+          this.state.obols += 7;
+          this.audio.playCoin();
+          this.spawnCenterBanner('✦ SAQUE BEM-SUCEDIDO · +7 ◈', '#f5d88c');
+        } else {
+          this.state.maxHp = Math.max(60, this.state.maxHp - 15);
+          this.audio.playHit(false);
+          this.spawnCenterBanner('☠ CALAFRIO ESPECTRAL · -15 HP MÁX', '#ff7b8b');
+        }
+        this.openWagonMap();
+        return;
+      case 'passageiro_perdido:ignore':
+        this.openWagonMap();
+        return;
+
+      case 'bilhete_falsificado:validate':
+        if (Math.random() < 0.55) {
+          this.state.ticketNotches = Math.min(this.state.maxTicketNotches, this.state.ticketNotches + 1);
+          this.scene3d.updateTicketVisual(this.state.ticketNotches, this.state.maxTicketNotches);
+          this.audio.playCoin();
+          this.spawnCenterBanner(`🎟 MARCA RESTAURADA (${this.state.ticketNotches}/${this.state.maxTicketNotches})`, '#6ee7b7');
+        } else {
+          this.punchPlayerTicket();
+        }
+        this.openWagonMap();
+        return;
+      case 'bilhete_falsificado:sell':
+        this.state.obols += 5;
+        this.audio.playCoin();
+        this.spawnCenterBanner('✦ +5 ◈ ÓBOLOS', '#f5d88c');
+        this.openWagonMap();
+        return;
+
+      case 'vagao_as_escuras:reach_dark':
+        if (Math.random() < 0.65) {
+          this.audio.playCoin();
+          grantRandomRelic(0);
+          return;
+        }
+        this.state.maxHp = Math.max(60, this.state.maxHp - 18);
+        this.audio.playHit(false);
+        this.spawnCenterBanner('☠ MORDIDA DA NÉVOA · -18 HP MÁX', '#ff7b8b');
+        this.openWagonMap();
+        return;
+      case 'vagao_as_escuras:light_match':
+        this.state.obols = Math.max(0, this.state.obols - 3);
+        this.audio.playCoin();
+        grantRandomRelic(0);
+        return;
+
+      case 'troca_bilheteiro:trade': {
+        const owned = [...this.state.board.map((e) => e.instance), ...this.state.stash].filter((i) => i.tier < 2);
+        if (owned.length === 0) {
+          this.openWagonMap();
+          return;
+        }
+        const sacrificed = owned[Math.floor(Math.random() * owned.length)];
+        const newTier = Math.min(2, sacrificed.tier + 1);
+        this.removeInstanceEverywhere(sacrificed.uid);
+        this.audio.playTicketPunch();
+        const pool = SHOP_RELIC_LIST.filter((r) => r.id !== sacrificed.id);
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        const created = createRelicInstance(pick.id, newTier);
+        this.spawnCenterBanner(`✦ TRANSMUTADO EM ${pick.name} (${TIERS[newTier]})!`, '#ffe58f');
+        if (!this.acquireRelic(created, () => this.openWagonMap())) {
+          this.openWagonMap();
+        }
+        return;
+      }
+      case 'troca_bilheteiro:decline':
+        this.state.obols += 2;
+        this.audio.playCoin();
+        this.openWagonMap();
+        return;
+
+      case 'mala_trancada:force':
+        this.state.maxHp = Math.max(60, this.state.maxHp - 20);
+        this.audio.playHit(false);
+        if (this.state.stash.length < 6) {
+          const cursedId = CURSED_RELIC_IDS[Math.floor(Math.random() * CURSED_RELIC_IDS.length)];
+          this.state.stash.push(createRelicInstance(cursedId, 0));
+        }
+        this.spawnCenterBanner('✦ FECHADURA FORÇADA · PRATA + MALDIÇÃO!', '#fda4af');
+        grantRandomRelic(1);
+        return;
+      case 'mala_trancada:sell_key':
+        this.state.obols += 6;
+        this.audio.playCoin();
+        this.spawnCenterBanner('✦ +6 ◈ ÓBOLOS', '#f5d88c');
+        this.openWagonMap();
+        return;
+
+      case 'relogio_estacao:engrave_haste': {
+        const candidates = [...this.state.board.map((e) => e.instance), ...this.state.stash].filter((i) => !i.sigil);
+        if (candidates.length > 0) {
+          const target = candidates[Math.floor(Math.random() * candidates.length)];
+          target.sigil = 'pressa';
+          this.audio.playTicketPunch();
+          this.spawnCenterBanner(`⚙ PRESSA GRAVADA EM ${RELICS[target.id].name}!`, '#ffe066');
+        }
+        this.openWagonMap();
+        return;
+      }
+      case 'relogio_estacao:rest_pendulum':
+        this.state.maxHp += 25;
+        this.audio.playCoin();
+        this.spawnCenterBanner('✦ +25 ESSÊNCIA MÁXIMA!', '#6ee7b7');
+        this.openWagonMap();
+        return;
+
+      default:
+        this.openWagonMap();
+        return;
+    }
   }
 
   openMerchant(restoredOffers = null) {
@@ -1597,7 +2062,7 @@ class ExpressoGame {
     if (restoredOffers) {
       this.state.shopOffers = restoredOffers;
     } else {
-      const shuffled = [...RELIC_LIST].sort(() => Math.random() - 0.5);
+      const shuffled = [...SHOP_RELIC_LIST].sort(() => Math.random() - 0.5);
       this.state.shopOffers = shuffled.slice(0, 4).map((def) => {
         const tier = this.state.wagon >= 3 && Math.random() < 0.35 ? 1 : 0;
         const sigil = Math.random() < 0.28 ? def.defaultSigil : null;
@@ -1656,18 +2121,22 @@ class ExpressoGame {
       }),
       [
         {
-          label: '🔄 Trocar Estoque (2 ◈)',
-          disabled: this.state.obols < 2,
+          label: this.state.corridorFlags.freeShopReroll ? '🔄 Trocar Estoque (GRÁTIS)' : '🔄 Trocar Estoque (2 ◈)',
+          disabled: !this.state.corridorFlags.freeShopReroll && this.state.obols < 2,
           onClick: () => {
-            this.state.obols -= 2;
+            if (this.state.corridorFlags.freeShopReroll) {
+              this.state.corridorFlags.freeShopReroll = false;
+            } else {
+              this.state.obols -= 2;
+            }
             this.audio.playSelect();
             this.openMerchant(null);
           }
         },
         {
-          label: 'Seguir pelo Corredor →',
+          label: 'Voltar ao Itinerário →',
           primary: true,
-          onClick: () => this.enterHour(2)
+          onClick: () => this.openWagonMap()
         }
       ]
     );
@@ -1695,7 +2164,7 @@ class ExpressoGame {
     ];
 
     if (allOwned.length < 2) {
-      this.enterHour(3);
+      this.openWagonMap();
       return;
     }
 
@@ -1722,7 +2191,7 @@ class ExpressoGame {
           };
         }),
         [
-          { label: 'Pular Ritual →', onClick: () => this.enterHour(3) }
+          { label: 'Pular Ritual →', onClick: () => this.openWagonMap() }
         ]
       );
     } else {
@@ -1789,7 +2258,7 @@ class ExpressoGame {
     this.audio.playTicketPunch();
     this.scene3d.triggerConductorPunch();
     this.spawnCenterBanner(`${sig.glyph} ${sig.name} gravado em ${hDef.name}!`, sig.color);
-    this.enterHour(3);
+    this.openWagonMap();
   }
 
   handleAltarRelicPick(uid) {
@@ -1818,7 +2287,7 @@ class ExpressoGame {
 
     if (upgradeable.length === 0) {
       this.state.obols += 6;
-      this.enterHour(3);
+      this.openWagonMap();
       return;
     }
 
@@ -1846,27 +2315,57 @@ class ExpressoGame {
               const keep = (!instOnBoard && dupAtNextTier.location === 'board') ? dupAtNextTier.target : inst;
               const consume = keep === inst ? dupAtNextTier.target : inst;
               inst.tier = nextTier;
-              this.mergeInstancesWithCascade(keep, consume, () => this.enterHour(3));
+              this.mergeInstancesWithCascade(keep, consume, () => this.openWagonMap());
               return;
             }
             inst.tier = nextTier;
             this.audio.playCoin();
             this.spawnCenterBanner(`✦ ${def.name} elevado a ${TIERS[nextTier]}!`, '#ffe58f');
-            this.enterHour(3);
+            this.openWagonMap();
           }
         };
       }),
-      [{ label: 'Pular →', onClick: () => this.enterHour(3) }]
+      [{ label: 'Pular →', onClick: () => this.openWagonMap() }]
     );
   }
 
-  prepareDuel() {
+  prepareDuel(enemyDef = null) {
     this.state.phase = 'duel_prep';
-    this.state.hour = 3;
+    if (enemyDef) {
+      this.state.currentEnemy = enemyDef;
+    } else if (this.state.activeDuelMode === 'boss' && !this.state.currentEnemy) {
+      this.state.currentEnemy = buildBossEncounter(this.state.wagon);
+    }
     this.dom.encounterPanel.classList.add('hidden');
+    this.mapUI.hide();
     this.hideTooltip();
-    const passenger = this.getCurrentPassenger();
+    const passenger = this.getActiveOpponent();
     this.say(passenger.intro);
+
+    // Telegraph Boss Exclusive Mechanic in duel_prep & combat
+    if (this.dom.enemyBossMechanic) {
+      this.dom.enemyBossMechanic.classList.remove('phase-2-active');
+      if (passenger.bossMechanic) {
+        const bm = passenger.bossMechanic;
+        this.dom.enemyBossMechanic.innerHTML = `👑 <strong>${bm.name}:</strong> ${bm.shortDesc}`;
+        this.dom.enemyBossMechanic.title = bm.desc;
+        this.dom.enemyBossMechanic.classList.remove('hidden');
+      } else {
+        this.dom.enemyBossMechanic.classList.add('hidden');
+      }
+    }
+
+    // Show active Wagon Modifier badge in Combat HUD
+    const modifier = this.getActiveWagonModifier();
+    if (this.dom.combatModifierBadge) {
+      if (modifier) {
+        this.dom.combatModifierBadge.textContent = `${modifier.icon} ${modifier.shortDesc}`;
+        this.dom.combatModifierBadge.title = `${modifier.name}: ${modifier.desc}`;
+        this.dom.combatModifierBadge.classList.remove('hidden');
+      } else {
+        this.dom.combatModifierBadge.classList.add('hidden');
+      }
+    }
 
     // Show combat HUD in preview mode so player sees opponent's board & HP!
     this.dom.combatHud.classList.remove('hidden');
@@ -1891,7 +2390,7 @@ class ExpressoGame {
     if (this.state.phase === 'duel_prep') {
       this.startCombat();
     } else if (this.state.phase === 'shop') {
-      this.enterHour(2);
+      this.openWagonMap();
     }
   }
 
@@ -1903,6 +2402,8 @@ class ExpressoGame {
 
     this.saveRunState();
     this.state.phase = 'combat';
+    this.state.combatPaused = false;
+    this.toggleCombatPause(false);
     this.state.selected = null;
     this.hideTooltip();
     this.dom.encounterPanel.classList.add('hidden');
@@ -1911,11 +2412,16 @@ class ExpressoGame {
     this.scene3d.inCombat = true;
     this.scene3d.triggerBellPress();
 
-    const passenger = this.getCurrentPassenger();
+    const passenger = this.getActiveOpponent();
+    const modifier = this.getActiveWagonModifier();
+    const playerBuff = this.state.nextDuelBuff;
+    this.state.nextDuelBuff = null;
     this.combat = new CombatEngine({
       playerMaxHp: this.state.maxHp,
       playerBoard: this.state.board,
       enemyDef: passenger,
+      modifier,
+      playerBuff,
       onEvent: (ev) => this.handleCombatEvent(ev)
     });
 
@@ -1980,6 +2486,31 @@ class ExpressoGame {
         this.spawnFloatingText(`⚡ PRESSA`, pos.x, pos.y, '#ffe066');
         break;
       }
+      case 'buff': {
+        const pos = this.scene3d.getRelicScreenPos(ev.item.uid, ev.side);
+        this.spawnFloatingText(`+${ev.amount} ✦`, pos.x, pos.y, '#ffe066');
+        break;
+      }
+      case 'boss_mechanic': {
+        if (ev.isPhase2) {
+          this.syncConductorDread(true);
+          this.audio.playConductorSpeak();
+          this.scene3d.triggerImpactShake(true);
+          if (ev.punchConductor) {
+            this.scene3d.triggerConductorPunch();
+          }
+          if (this.dom.enemyBossMechanic) {
+            this.dom.enemyBossMechanic.classList.add('phase-2-active');
+          }
+          if (ev.quote) this.say(ev.quote);
+          this.spawnCenterBanner(`✦ ${ev.text}`, '#ff8c9a');
+        } else {
+          this.audio.playHit(false);
+          const pos = this.scene3d.getSideScreenPos('enemy');
+          this.spawnFloatingText(`👑 ${ev.text}`, pos.x, pos.y - 26, '#ffe07d');
+        }
+        break;
+      }
       case 'end': {
         this.onCombatFinished(ev.winner);
         break;
@@ -1987,58 +2518,227 @@ class ExpressoGame {
     }
   }
 
+  toggleCombatPause(forceState = null) {
+    if (this.state.phase !== 'combat' && forceState === null) return;
+    const next = forceState === null ? !this.state.combatPaused : Boolean(forceState);
+    this.state.combatPaused = next;
+    if (this.dom.btnCombatPause) {
+      this.dom.btnCombatPause.classList.toggle('active', next);
+      this.dom.btnCombatPause.textContent = next ? '▶ Retomar' : '⏸ Pausa';
+    }
+    if (this.dom.combatTimer) {
+      this.dom.combatTimer.classList.toggle('is-paused', next);
+      if (next) {
+        this.dom.combatTimer.textContent = '⏸ PAUSADO · Clique em uma carta';
+      } else if (this.combat) {
+        this.dom.combatTimer.textContent = `${this.combat.time.toFixed(1)}s`;
+      }
+    }
+  }
+
   onCombatFinished(winner) {
+    this.toggleCombatPause(false);
     this.audio.setCombatIntensity(false);
-    this.scene3d.inCombat = false;
-    const passenger = this.getCurrentPassenger();
+    const passenger = this.getActiveOpponent();
+    const isBossDuel = this.state.activeDuelMode === 'boss';
+    const isEliteDuel = this.state.activeDuelMode === 'elite';
+    const summary = this.combat ? this.combat.getCombatSummary() : null;
+
+    if (winner !== 'player') {
+      this.punchPlayerTicket();
+      if (this.state.ticketNotches <= 0) {
+        this.clearSavedRun();
+      } else {
+        this.saveRunState();
+      }
+    }
 
     setTimeout(() => {
+      this.scene3d.inCombat = false;
       if (winner === 'player') {
         this.audio.playFanfare(true);
-        // Bonus Obols from Selo de Passagem (bilhete_dourado) on board
-        const bonusObols = this.state.board.filter((e) => e.instance.id === 'bilhete_dourado').length;
-        const gained = passenger.rewardObols + bonusObols;
+        const relicObols = this.state.board.reduce(
+          (sum, e) => sum + (RELICS[e.instance.id]?.stats?.winObols?.[e.instance.tier] || 0),
+          0
+        );
+        const synBonusObols = computeBoardSynergies(this.state.board).Relíquia?.activeTier?.winObolsBonus || 0;
+        const gained = passenger.rewardObols + relicObols + synBonusObols;
+        const hpGain = isBossDuel ? 18 : isEliteDuel ? 14 : 10;
         this.state.obols += gained;
-        this.state.maxHp += 18;
+        this.state.maxHp += hpGain;
         this.say(passenger.winQuote);
         this.spawnCenterBanner(`VITÓRIA! +${gained} ◈ Óbolos`, '#f5d88c');
+        recordDuelVictory({
+          wagon: this.state.wagon,
+          isBoss: isBossDuel,
+          bossName: isBossDuel ? passenger.name : null
+        });
 
-        if (this.state.wagon >= 5) {
-          this.clearSavedRun();
-          setTimeout(() => this.showEndModal(true), 1200);
-          return;
-        }
+        const rewards = [`+${gained} ◈ Óbolos`, `+${hpGain} ♥ Essência Máx`];
+        if (isEliteDuel) rewards.push('✦ +1 Relíquia de Elite');
 
-        this.state.wagon += 1;
-        this.dom.combatHud.classList.add('hidden');
-        this.combat = null;
-        this.enterHour(1);
-      } else {
-        this.audio.playFanfare(false);
-        this.punchPlayerTicket();
-        this.state.obols += 5; // Consolation obols so player can recover!
-        this.state.maxHp += 15;
-
-        if (this.state.ticketNotches <= 0) {
-          this.clearSavedRun();
-          this.say('“Seu bilhete não possui mais marcas válidas. Bem-vindo à tripulação eterna...”');
-          setTimeout(() => this.showEndModal(false), 1200);
-          return;
-        }
-
-        this.say('“Uma marca a menos no seu Bilhete... Tome +5 Óbolos e siga para o próximo vagão.”');
-        if (this.state.wagon < 5) {
-          this.state.wagon += 1;
+        const proceedAfterWin = () => {
           this.dom.combatHud.classList.add('hidden');
           this.combat = null;
-          this.enterHour(1);
+          this.state.currentEnemy = null;
+
+          if (!isBossDuel) {
+            if (isEliteDuel) {
+              const pool = SHOP_RELIC_LIST.filter((r) => (this.state.wagon >= 2 ? true : r.size <= 2));
+              const pick = pool[Math.floor(Math.random() * pool.length)];
+              const rewardTier = this.state.wagon >= 3 ? 1 : 0;
+              const created = createRelicInstance(pick.id, rewardTier);
+              if (!this.acquireRelic(created, () => this.openWagonMap())) {
+                this.openWagonMap();
+              }
+              return;
+            }
+            this.openWagonMap();
+            return;
+          }
+
+          if (this.state.wagon >= 5) {
+            recordRunVictory();
+            this.clearSavedRun();
+            this.showEndModal(true);
+            return;
+          }
+
+          this.state.wagon += 1;
+          this.state.wagonMap = null;
+          this.state.currentNodeId = null;
+          this.state.mapSeed = null;
+          this.openWagonMap();
+        };
+
+        this.showCombatReportModal({
+          winner: 'player',
+          enemyName: passenger.name,
+          summary,
+          rewards,
+          onContinue: proceedAfterWin
+        });
+      } else {
+        this.audio.playFanfare(false);
+        const obolsGain = isBossDuel ? 5 : 4;
+        const hpGain = isBossDuel ? 15 : 8;
+        this.state.obols += obolsGain;
+        this.state.maxHp += hpGain;
+
+        const isGameOver = this.state.ticketNotches <= 0;
+        const rewards = isGameOver
+          ? ['🎟 0 Marcas Restantes']
+          : [`+${obolsGain} ◈ Consolação`, `+${hpGain} ♥ Essência Máx`];
+
+        if (isGameOver) {
+          this.clearSavedRun();
+          this.say('“Seu bilhete não possui mais marcas válidas. Bem-vindo à tripulação eterna...”');
+        } else if (!isBossDuel) {
+          this.say('“Uma marca a menos no seu Bilhete... Tome +4 Óbolos e continue pelo itinerário.”');
         } else {
-          // Retry final boss if still has ticket notches!
-          this.combat = null;
-          this.prepareDuel();
+          this.say('“Uma marca a menos no seu Bilhete... Tome +5 Óbolos e siga para o próximo vagão.”');
         }
+
+        const proceedAfterLoss = () => {
+          this.combat = null;
+          if (isGameOver) {
+            this.dom.combatHud.classList.add('hidden');
+            this.showEndModal(false);
+            return;
+          }
+          if (!isBossDuel) {
+            this.dom.combatHud.classList.add('hidden');
+            this.state.currentEnemy = null;
+            this.openWagonMap();
+            return;
+          }
+          if (this.state.wagon < 5) {
+            this.state.wagon += 1;
+            this.state.wagonMap = null;
+            this.state.currentNodeId = null;
+            this.state.mapSeed = null;
+            this.state.currentEnemy = null;
+            this.dom.combatHud.classList.add('hidden');
+            this.openWagonMap();
+          } else {
+            this.prepareDuel(this.getCurrentPassenger());
+          }
+        };
+
+        this.showCombatReportModal({
+          winner: 'enemy',
+          enemyName: passenger.name,
+          summary,
+          rewards,
+          onContinue: proceedAfterLoss
+        });
       }
     }, 850);
+  }
+
+  showCombatReportModal({ winner, enemyName, summary, rewards = [], onContinue }) {
+    const isWin = winner === 'player';
+    const rows = summary?.playerRows || [];
+    const maxImpact = Math.max(1, ...rows.map((r) => r.impact || 0));
+    const mvpUid = summary?.mvp && summary.mvp.impact > 0 ? summary.mvp.uid : null;
+    const durationStr = summary ? `${summary.duration.toFixed(1)}s` : '0.0s';
+
+    this.dom.modalOverlay.classList.remove('hidden');
+    this.dom.modalContent.innerHTML = `
+      <div class="deco-corner tl"></div><div class="deco-corner tr"></div>
+      <div class="deco-corner bl"></div><div class="deco-corner br"></div>
+      <div class="modal-eyebrow">RELATÓRIO PÓS-DUELO · ${durationStr} · VS ${enemyName.toUpperCase()}</div>
+      <h2 class="modal-title" style="font-size:1.75rem;color:${isWin ? '#ffe49c' : '#ff8c9a'}">
+        ${isWin ? '✦ VITÓRIA NO DUELO' : '🎟 BILHETE PICOTADO'}
+      </h2>
+      <div class="report-rewards-row">
+        ${rewards.map((r) => `<span class="report-reward-pill">${r}</span>`).join('')}
+      </div>
+      <table class="report-table">
+        <thead>
+          <tr>
+            <th>RELÍQUIA</th>
+            <th>DISP.</th>
+            <th>⚔ DANO</th>
+            <th>🛡 ESC.</th>
+            <th>♥ CURA</th>
+            <th>🔥/☠</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((row) => {
+            const isMvp = row.uid === mvpUid;
+            const pct = Math.round(((row.impact || 0) / maxImpact) * 100);
+            const statusSum = (row.burnApplied || 0) + (row.poisonApplied || 0);
+            return `
+              <tr class="${isMvp ? 'is-mvp' : ''}">
+                <td>
+                  ${row.name}${isMvp ? '<span class="mvp-badge">★ MVP</span>' : ''}
+                  <div class="report-bar-track"><div class="report-bar-fill" style="width:${pct}%"></div></div>
+                </td>
+                <td>${row.activations}</td>
+                <td>${row.damageDealt}</td>
+                <td>${row.shieldGained}</td>
+                <td>${row.healDone}</td>
+                <td>${statusSum}</td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+      <div class="modal-actions">
+        <button id="btn-report-continue" class="deco-btn primary-btn large-btn">CONTINUAR →</button>
+      </div>
+    `;
+
+    const finish = () => {
+      this.reportContinueHandler = null;
+      this.dom.modalOverlay.classList.add('hidden');
+      this.audio.playSelect();
+      if (onContinue) onContinue();
+    };
+    this.reportContinueHandler = finish;
+    document.getElementById('btn-report-continue').addEventListener('click', finish);
   }
 
   punchPlayerTicket() {
@@ -2153,21 +2853,63 @@ class ExpressoGame {
     }
   }
 
+  getRelicAdjacencyMode(inst) {
+    if (!inst) return null;
+    const def = RELICS[inst.id];
+    if (!def) return null;
+    const s = def.stats || {};
+    if (s.hasteAdj || s.hasteAdjByTag || s.chargeAdj || s.buffNeighbors || s.buffAdjByTag || s.growOnAdj || s.multicastIfTagAdj) {
+      return 'both';
+    }
+    if (s.chargeRight || inst.sigil === 'pressa' || inst.sigil === 'sifao') {
+      return 'right';
+    }
+    return null;
+  }
+
   refreshAllViews() {
     const selInst = this.getSelectedInstance();
     const highlightUid = this.state.phase === 'altar' && this.state.altarSacrificeUid
       ? this.state.altarSacrificeUid
       : (selInst ? selInst.uid : null);
 
-    this.scene3d.setPlacementPreview(selInst ? RELICS[selInst.id].size : 0);
+    this.scene3d.setPlacementPreview(
+      selInst ? RELICS[selInst.id].size : 0,
+      this.getRelicAdjacencyMode(selInst)
+    );
 
     const showEnemyPreview = this.state.phase === 'duel_prep' || this.state.phase === 'combat';
-    const enemyBoard = showEnemyPreview ? this.getCurrentPassenger().board : null;
+    const enemyBoard = showEnemyPreview ? this.getActiveOpponent().board : null;
     this.scene3d.syncBoards(this.state.board, enemyBoard, highlightUid);
     this.scene3d.updateObolsVisual(this.state.obols);
 
+    this.refreshSynergyBar();
     this.refreshStashUI();
     this.refreshHUD();
+  }
+
+  refreshSynergyBar() {
+    if (!this.dom.synergyBar) return;
+    const synergies = computeBoardSynergies(this.state.board);
+    const activeOrPresent = Object.values(synergies)
+      .filter((s) => s.count > 0)
+      .sort((a, b) => (b.activeTier ? 1 : 0) - (a.activeTier ? 1 : 0) || b.count - a.count);
+
+    if (activeOrPresent.length === 0) {
+      this.dom.synergyBar.innerHTML = '';
+      return;
+    }
+
+    this.dom.synergyBar.innerHTML = activeOrPresent
+      .map((s) => {
+        const tierIdx = s.activeTier ? (s.activeTier.min >= 3 ? 2 : 1) : 0;
+        const cls = tierIdx === 2 ? 'synergy-pill active-t2' : tierIdx === 1 ? 'synergy-pill active-t1' : 'synergy-pill';
+        const target = s.nextTier ? s.nextTier.min : s.tiers[s.tiers.length - 1].min;
+        const tipLines = s.tiers.map((t) => `${t.label}: ${t.desc}`).join(' | ');
+        const statusTxt = s.activeTier ? `ATIVO (${s.activeTier.label}): ${s.activeTier.desc}` : `Falta(m) ${target - s.count} peça(s) distinta(s)`;
+        return `<span class="${cls}" title="${s.tag} — ${statusTxt}&#10;${tipLines}">${s.icon} ${s.tag} <strong>${s.count}/${target}</strong></span>`;
+      })
+      .join('');
   }
 
   refreshStashUI() {
@@ -2261,8 +3003,11 @@ class ExpressoGame {
         const inStash = this.state.stash.some((s) => s.uid === inst.uid);
         this.dom.selectedActions.classList.remove('hidden');
         this.dom.btnToStash.classList.toggle('hidden', inStash);
-        this.dom.btnSellItem.textContent = `Vender (+${refund} ◈)`;
-        this.dom.boardHint.textContent = `Peça selecionada (${def.size} slot${def.size > 1 ? 's' : ''}): clique ou arraste para trocar na mesa 3D! (Botão direito cancela)`;
+        this.dom.btnSellItem.disabled = Boolean(def.cursed);
+        this.dom.btnSellItem.textContent = def.cursed ? 'Maldição (Só Altar)' : `Vender (+${refund} ◈)`;
+        this.dom.boardHint.textContent = def.cursed
+          ? 'Carta Amaldiçoada: não pode ser vendida — sacrifique-a no Altar do Picotador para extrair seu Sigilo raro!'
+          : `Peça selecionada (${def.size} slot${def.size > 1 ? 's' : ''}): clique ou arraste para trocar na mesa 3D! (Botão direito cancela)`;
         return;
       }
     }
@@ -2274,16 +3019,41 @@ class ExpressoGame {
   refreshHUD() {
     const romans = ['I', 'II', 'III', 'IV', 'V'];
     this.dom.wagon.textContent = `VAGÃO ${romans[this.state.wagon - 1]} / V`;
-    const hourLabels = {
-      1: 'PARADA 1 · CORREDOR',
-      2: 'PARADA 2 · RITUAL',
-      3: 'PARADA 3 · DUELO'
-    };
-    this.dom.hour.textContent = this.state.phase === 'starter'
-      ? 'EMBARQUE'
-      : (hourLabels[this.state.hour] || 'EM TRÂNSITO');
+    const totalRows = this.state.wagonMap ? this.state.wagonMap.rows : 6;
+    const currNode = this.state.wagonMap && this.state.currentNodeId
+      ? this.state.wagonMap.nodes[this.state.currentNodeId]
+      : null;
+
+    if (this.state.phase === 'starter') {
+      this.dom.hour.textContent = 'EMBARQUE';
+    } else if (this.state.phase === 'duel_prep' || this.state.phase === 'combat') {
+      this.dom.hour.textContent = this.state.activeDuelMode === 'boss'
+        ? 'CHEFE DO VAGÃO'
+        : this.state.activeDuelMode === 'elite'
+          ? `ELITE · PASSO ${currNode ? currNode.row + 1 : 1}/${totalRows}`
+          : `DUELO · PASSO ${currNode ? currNode.row + 1 : 1}/${totalRows}`;
+    } else if (this.state.wagonMap) {
+      const step = currNode ? Math.min(totalRows, currNode.row + 1) : 0;
+      this.dom.hour.textContent = step === 0
+        ? `ITINERÁRIO · INÍCIO`
+        : `ITINERÁRIO · PASSO ${step}/${totalRows}`;
+    } else {
+      this.dom.hour.textContent = 'EM TRÂNSITO';
+    }
+
     this.dom.obols.textContent = `${this.state.obols}`;
     this.dom.ticket.textContent = `${this.state.ticketNotches} / ${this.state.maxTicketNotches}`;
+    if (!this.combat || !this.combat.enemyPhase2Triggered) {
+      this.syncConductorDread(false);
+    }
+    if (this.dom.duelBuff) {
+      if (this.state.nextDuelBuff) {
+        this.dom.duelBuff.textContent = this.state.nextDuelBuff.label;
+        this.dom.duelBuff.classList.remove('hidden');
+      } else {
+        this.dom.duelBuff.classList.add('hidden');
+      }
+    }
 
     if (this.state.phase === 'duel_prep') {
       this.dom.btnMainAction.disabled = false;
@@ -2293,7 +3063,10 @@ class ExpressoGame {
       this.dom.btnMainAction.textContent = '⚔ EM COMBATE...';
     } else if (this.state.phase === 'shop') {
       this.dom.btnMainAction.disabled = false;
-      this.dom.btnMainAction.textContent = 'SEGUIR ADIANTE →';
+      this.dom.btnMainAction.textContent = 'VOLTAR AO ITINERÁRIO →';
+    } else if (this.state.phase === 'map') {
+      this.dom.btnMainAction.disabled = true;
+      this.dom.btnMainAction.textContent = 'ESCOLHA NO MAPA';
     } else {
       this.dom.btnMainAction.disabled = true;
       this.dom.btnMainAction.textContent = 'ESCOLHA ACIMA';
@@ -2369,169 +3142,23 @@ class ExpressoGame {
   }
 
   openCardInspectorFrom3D(rud) {
-    if (!rud) return;
-    const owner = rud.side === 'enemy'
-      ? `Carta de ${this.getCurrentPassenger().name} (Slot ${rud.slot + 1})`
-      : `Sua Mesa (Slot ${rud.slot + 1})`;
-    this.openCardInspector(
-      {
-        uid: rud.uid,
-        id: rud.relicId,
-        tier: rud.tier,
-        sigil: rud.sigil,
-        side: rud.side,
-        slot: rud.slot
-      },
-      { owner }
-    );
+    this.inspectorUI.openCardInspectorFrom3D(rud);
   }
 
   openCardInspector(inst, meta = {}) {
-    if (!inst || !RELICS[inst.id]) return;
-    this.inspectorOpen = true;
-    this.hideTooltip();
-    this.audio.playSelect();
-
-    const def = RELICS[inst.id];
-    const activeSig = inst.sigil ? SIGILS[inst.sigil] : null;
-    const latentSig = SIGILS[def.defaultSigil];
-    const analysis = CARD_LORE_AND_TIPS[inst.id] || {
-      lore: '“Uma lembrança deixada sobre o mogno do Expresso.”',
-      positioning: 'Posicione estrategicamente considerando seus vizinhos.',
-      synergies: []
-    };
-
-    // Check if there is a live runtime combat item for extra real-time metrics
-    let runtimeItem = null;
-    if (this.combat && inst.uid) {
-      const pool = [...this.combat.player.items, ...this.combat.enemy.items];
-      runtimeItem = pool.find((it) => it.uid === inst.uid) || null;
-    }
-
-    const renderPreviewTier = (previewTier) => {
-      renderInscryptionCardCanvas(def, previewTier, inst.sigil, {
-        canvas: this.dom.inspectorCanvas,
-        width: 420,
-        height: 560,
-        bonusPower: runtimeItem ? runtimeItem.bonusPower : 0
-      });
-    };
-
-    renderPreviewTier(inst.tier);
-
-    const badges = extractPrimaryBadges(def, inst.tier, runtimeItem ? runtimeItem.bonusPower : 0);
-    const badgesHtml = badges
-      .map((b) => `<span class="synergy-chip" style="border-color:${b.color};color:${b.color}">${b.icon} ${b.label}: <strong>${b.value}</strong></span>`)
-      .join('');
-
-    const runtimeHtml = runtimeItem
-      ? `
-        <div class="inspector-section" style="border-color:#ffe066">
-          <h4>⚔ STATUS EM TEMPO REAL NO DUELO</h4>
-          <div class="synergy-chips">
-            <span class="synergy-chip">Recarga: <strong>${runtimeItem.progress.toFixed(1)}s / ${runtimeItem.cooldown.toFixed(1)}s</strong></span>
-            <span class="synergy-chip">Poder Bônus: <strong>+${runtimeItem.bonusPower}</strong></span>
-            ${runtimeItem.hasteTimer > 0 ? `<span class="synergy-chip" style="color:#ffe066">⚡ Pressa (${runtimeItem.hasteTimer.toFixed(1)}s)</span>` : ''}
-            ${runtimeItem.freezeTimer > 0 ? `<span class="synergy-chip" style="color:#6fd6ff">❄ Congelado (${runtimeItem.freezeTimer.toFixed(1)}s)</span>` : ''}
-          </div>
-        </div>
-      `
-      : '';
-
-    this.dom.inspectorDetails.innerHTML = `
-      <div>
-        <div class="inspector-eyebrow">${(meta.owner || 'INSPEÇÃO DE CARTA 2D').toUpperCase()} · ${def.size} SLOT${def.size > 1 ? 'S' : ''} · ⏱ ${def.cooldown.toFixed(1)}s</div>
-        <h2 class="inspector-title">${def.name} <span class="choice-tag tier-${TIERS[inst.tier]}" style="vertical-align:middle;font-size:0.8rem">${TIERS[inst.tier]}</span></h2>
-      </div>
-
-      <div class="inspector-lore">${analysis.lore}</div>
-
-      <div class="synergy-chips">${badgesHtml}<span class="synergy-chip">Tag: <strong>${def.tag}</strong></span><span class="synergy-chip">Valor Base: <strong>${def.cost} ◈</strong></span></div>
-
-      ${runtimeHtml}
-
-      <div class="inspector-section">
-        <h4>📊 PROGRESSÃO DE RARIDADE (CLIQUE PARA PREVER NA CARTA 2D)</h4>
-        <div class="tier-compare-list">
-          ${[0, 1, 2].map((tIdx) => `
-            <div class="tier-compare-row ${tIdx === inst.tier ? 'active-tier' : ''}" data-preview-tier="${tIdx}">
-              <span class="tier-compare-label tier-${TIERS[tIdx]}">${TIERS[tIdx].toUpperCase()}${tIdx === inst.tier ? ' ★' : ''}</span>
-              <span>${def.describe(tIdx)}</span>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-
-      <div class="inspector-section">
-        <h4>🜂 SIGILOS & ALTAR DO PICOTADOR</h4>
-        ${activeSig
-          ? `<p style="margin-bottom:6px;color:${activeSig.color}"><strong>Sigilo Gravado (${activeSig.glyph} ${activeSig.name}):</strong> ${activeSig.desc}</p>`
-          : `<p style="margin-bottom:6px;color:#b5a58d"><em>Nenhum Sigilo extra gravado nesta carta no momento.</em></p>`
-        }
-        <p style="font-size:0.9rem;color:#d6c8b4">
-          <strong>Se sacrificada no Altar:</strong> concede <span style="color:${latentSig.color}">${latentSig.glyph} ${latentSig.name}</span> (<em>${latentSig.desc}</em>)
-        </p>
-      </div>
-
-      <div class="inspector-section">
-        <h4>🧭 ANÁLISE TÁTICA & SINERGIAS</h4>
-        <p style="font-size:0.94rem;color:#efe4ce;line-height:1.35">${analysis.positioning}</p>
-        <div class="synergy-chips">
-          ${analysis.synergies.map((syn) => `<span class="synergy-chip">✦ ${syn}</span>`).join('')}
-        </div>
-      </div>
-    `;
-
-    const tierRows = this.dom.inspectorDetails.querySelectorAll('.tier-compare-row');
-    tierRows.forEach((row) => {
-      row.addEventListener('click', () => {
-        const tIdx = parseInt(row.dataset.previewTier, 10);
-        tierRows.forEach((r) => r.classList.toggle('active-tier', r === row));
-        this.audio.playSelect();
-        renderPreviewTier(tIdx);
-      });
-    });
-
-    this.dom.inspectorOverlay.classList.remove('hidden');
+    this.inspectorUI.openCardInspector(inst, meta);
   }
 
   closeCardInspector() {
-    if (!this.inspectorOpen) return;
-    this.inspectorOpen = false;
-    this.dom.inspectorOverlay.classList.add('hidden');
-    this.dom.inspectorCanvas.style.transform = 'rotateY(0deg) rotateX(0deg) scale(1)';
+    this.inspectorUI.closeCardInspector();
   }
 
   positionTooltip(x, y) {
-    const left = Math.min(window.innerWidth - 305, x + 16);
-    const top = Math.max(14, Math.min(window.innerHeight - 210, y - 40));
-    this.dom.tooltip.style.left = `${left}px`;
-    this.dom.tooltip.style.top = `${top}px`;
+    this.inspectorUI.positionTooltip(x, y);
   }
 
   showTooltipForInstance(inst, x, y) {
-    const def = RELICS[inst.id];
-    if (!def) return;
-    const sig = inst.sigil ? SIGILS[inst.sigil] : null;
-    const defaultSig = SIGILS[def.defaultSigil];
-
-    this.dom.tooltip.innerHTML = `
-      <div class="tt-header">
-        <span class="tt-title">${def.name}</span>
-        <span class="choice-tag tier-${TIERS[inst.tier]}">${TIERS[inst.tier]}</span>
-      </div>
-      <div class="tt-badges">
-        <span class="tt-badge">${def.size} Slot${def.size > 1 ? 's' : ''}</span>
-        <span class="tt-badge">⏱ ${def.cooldown.toFixed(1)}s</span>
-        <span class="tt-badge" style="color:${def.accent}">${def.tag}</span>
-      </div>
-      <div class="tt-desc">${def.describe(inst.tier)}</div>
-      ${sig ? `<div class="tt-sigil"><strong>${sig.glyph} ${sig.name}:</strong> ${sig.desc}</div>` : `<div style="font-size:0.8rem;color:#9c8d78">Sigilo latente no Altar: ${defaultSig.glyph} ${defaultSig.name}</div>`}
-      <div style="margin-top:6px;padding-top:5px;border-top:1px solid rgba(212,175,99,0.2);font-size:0.75rem;color:#d4af63">🔍 Botão Direito ou Tecla [I] para Analisar Carta 2D</div>
-    `;
-
-    this.positionTooltip(x, y);
-    this.dom.tooltip.classList.remove('hidden');
+    this.inspectorUI.showTooltipForInstance(inst, x, y);
   }
 
   spawnFloatingText(text, x, y, color = '#fff') {
@@ -2620,7 +3247,7 @@ class ExpressoGame {
       const rawDt = Math.min(0.05, (now - last) / 1000);
       last = now;
 
-      if (this.state.phase === 'combat' && this.combat && !this.combat.finished) {
+      if (this.state.phase === 'combat' && this.combat && !this.combat.finished && !this.state.combatPaused) {
         this.combat.update(rawDt * this.state.combatSpeed);
         this.scene3d.updateCombatVisuals(this.combat);
         this.updateCombatHUD();

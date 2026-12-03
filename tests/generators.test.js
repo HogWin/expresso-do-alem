@@ -1,0 +1,73 @@
+import { describe, it, expect } from 'vitest';
+import { generateWagonMap } from '../src/mapGenerator.js';
+import { generateEnemyEncounter } from '../src/enemyGenerator.js';
+import { RELICS } from '../src/data.js';
+
+describe('Procedural Generators — Map & Enemy Encounters', () => {
+  it('generates valid reachable maps with no double shops and rest/forge before boss', () => {
+    for (let i = 1; i <= 50; i++) {
+      const wagon = ((i - 1) % 5) + 1;
+      const map = generateWagonMap(wagon, i * 1337);
+      const bossLayer = map.layers[map.rows - 1];
+      expect(bossLayer.length).toBe(1);
+      expect(map.nodes[bossLayer[0]].type).toBe('boss');
+
+      // BFS reachability from layer 0
+      const visited = new Set(map.layers[0]);
+      const queue = [...map.layers[0]];
+      while (queue.length > 0) {
+        const id = queue.shift();
+        for (const nextId of map.nodes[id].edges) {
+          if (!visited.has(nextId)) {
+            visited.add(nextId);
+            queue.push(nextId);
+          }
+        }
+      }
+      expect(visited.size).toBe(Object.keys(map.nodes).length);
+
+      // No dead ends and no shop -> shop edges
+      for (const node of Object.values(map.nodes)) {
+        if (node.row < map.rows - 1) {
+          expect(node.edges.length).toBeGreaterThan(0);
+        }
+        if (node.type === 'shop') {
+          for (const targetId of node.edges) {
+            expect(map.nodes[targetId].type).not.toBe('shop');
+          }
+        }
+      }
+
+      // Penultimate layer has at least 1 rest or forge
+      const penult = map.layers[map.rows - 2];
+      expect(penult.some((id) => map.nodes[id].type === 'rest' || map.nodes[id].type === 'forge')).toBe(true);
+    }
+  });
+
+  it('generates 100 enemy encounters across wagons 1..5 within 8 slots, no overlap, no cursed cards', () => {
+    for (let i = 0; i < 100; i++) {
+      const wagon = (i % 5) + 1;
+      const isElite = i % 2 === 1;
+      const enc = generateEnemyEncounter(wagon, isElite);
+      const occupied = new Set();
+
+      expect(enc.board.length).toBeGreaterThan(0);
+      for (const entry of enc.board) {
+        const def = RELICS[entry.id];
+        expect(def).toBeDefined();
+        expect(def.cursed).toBeFalsy();
+        expect(entry.slot).toBeGreaterThanOrEqual(0);
+        expect(entry.slot + def.size).toBeLessThanOrEqual(8);
+        for (let s = entry.slot; s < entry.slot + def.size; s++) {
+          expect(occupied.has(s)).toBe(false);
+          occupied.add(s);
+        }
+      }
+
+      if (isElite) {
+        expect(enc.board.some((e) => Boolean(e.sigil))).toBe(true);
+      }
+    }
+  });
+});
+

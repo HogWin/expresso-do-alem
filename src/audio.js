@@ -9,6 +9,8 @@ export class AudioEngine {
     this.rhythmTimer = null;
     this.melodyTimer = null;
     this.stepIndex = 0;
+    this.footstepFlip = false;
+    this.trackNoiseBuffer = null;
   }
 
   unlock() {
@@ -19,6 +21,15 @@ export class AudioEngine {
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume();
+    }
+    if (!this.trackNoiseBuffer) {
+      const bufferSize = Math.floor(this.ctx.sampleRate * 0.045);
+      const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.25));
+      }
+      this.trackNoiseBuffer = buffer;
     }
     if (!this.started) {
       this.started = true;
@@ -65,15 +76,10 @@ export class AudioEngine {
   }
 
   playTrackClack(volume = 0.08) {
+    if (!this.trackNoiseBuffer) return;
     const t = this.ctx.currentTime;
-    const bufferSize = Math.floor(this.ctx.sampleRate * 0.045);
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.25));
-    }
     const noise = this.ctx.createBufferSource();
-    noise.buffer = buffer;
+    noise.buffer = this.trackNoiseBuffer;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
