@@ -141,5 +141,33 @@ describe('CombatEngine — Core Rules, Edge Cases, Bosses & Synergies', () => {
     expect(summary.mvp).not.toBeNull();
     expect(summary.mvp.activations).toBeGreaterThan(0);
   });
+
+  it('supports Sigil Resonance (+2 starting bonusPower), cleanseSelf (Cinzeiro de Prata), and executeBonusPct (Sinete do Condutor)', () => {
+    const c = new CombatEngine({
+      playerMaxHp: 150,
+      playerBoard: [
+        { slot: 0, id: 'cinzeiro_prata', tier: 0, sigil: 'dreno' },
+        { slot: 1, id: 'sinete_condutor', tier: 0, sigil: 'eco' }
+      ],
+      enemyDef: { name: 'Dummy', hp: 100, board: [{ slot: 0, id: 'relogio_bolso', tier: 0 }] }
+    });
+
+    const cinzeiro = c.player.items[0];
+    const sinete = c.player.items[1];
+    expect(cinzeiro.bonusPower).toBe(2);
+    expect(sinete.bonusPower).toBe(2);
+
+    c.player.burn = 3;
+    c.player.poison = 4;
+    c.triggerItemEffect(c.player, c.enemy, cinzeiro, false);
+    expect(c.player.burn).toBe(1);
+    expect(c.player.poison).toBe(2);
+    expect(c.enemy.poison).toBe(5); // 4 base + floor(2*0.5)
+
+    // Enemy at 30/100 HP (<40%) triggers Execute (+50% on 14+2 = 24)
+    c.enemy.hp = 30;
+    c.triggerItemEffect(c.player, c.enemy, sinete, false);
+    expect(c.enemy.hp).toBe(6);
+  });
 });
 

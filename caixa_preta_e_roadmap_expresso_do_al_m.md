@@ -315,6 +315,12 @@ Preencha esta tabela após concluir cada fase para manter rastreabilidade comple
 | **Fase 7** | Gameplay (Chefes) | ✅ Concluída | 03/12/2026 | Working tree (pendente commit) | `data.js`, `combat.js`, `main.js`, `index.html`, `style.css` | `npm run build` OK (1.06s); 5 chefes com `bossMechanic`, `altBoard` (`buildBossEncounter`), gatilhos periódicos/reativos, Fase 2 única aos 50% HP e banner `#enemy-boss-mechanic` |
 | **Fase 8** | Gameplay (Meta/Corredor) | ✅ Concluída | 03/12/2026 | Working tree (pendente commit) | `metaStorage.js`, `storage.js`, `combat.js`, `main.js`, `index.html`, `style.css` | `npm run build` OK (1.57s); interações táticas do corredor (`door12`, `gramophone`, `clock`, `cabin_mirror`, `manifest`), `expresso_do_alem_meta_v1` isolado, 3 Kits Iniciais e Diário de Viagens |
 | **Fase 9** | UX & Testes | ✅ Concluída | 03/12/2026 | Working tree (pendente commit) | `combat.js`, `scene3d.js`, `main.js`, `index.html`, `style.css`, `package.json`, `tests/combat.test.js`, `tests/generators.test.js`, `tests/boardManager.test.js` | `npm test` OK (3 suites / 11 testes em 308ms) + `npm run build` OK (1.10s); Pausa Tática, Relatório Pós-Duelo com MVP e prévia dourada de adjacência 3D |
+| **Fase 10** | Gráficos das Cartas | ⬜ Pendente | — | — | `public/cards/*.webp`, `card2d.js`, `scene3d.js` | Loader `.webp` (`512x512`) com `oldTexture.dispose()`, molduras por estado, `renderCardBackCanvas` e brilho 3D |
+| **Fase 11** | Mecânicas Posicionais | ⬜ Pendente | — | — | `data.js`, `combat.js`, `card2d.js`, `scene3d.js`, `tests/combat.test.js` | `edgeBonus`, `centerBonus`, `burnDetonate`/`shieldConvert`, `notchScaling` (`missingNotches`), badges e prévia Borda/Centro 3D |
+| **Fase 12** | Raridade & Balanceamento | ⬜ Pendente | — | — | `data.js`, `combat.js`, `enemyGenerator.js`, `storage.js`, `main.js`, `card2d.js`, `inspectorUI.js` | `rarity` vs `tier`, ponderação por Vagão 1..5, `seenUniqueRelics`, piso de cooldown `>= 0.9s` e proteção contra azar |
+| **Fase 13** | História & Compêndio | ⬜ Pendente | — | — | `data.js`, `events.js`, `metaStorage.js`, `compendiumUI.js`, `main.js`, `inspectorUI.js` | `passengerLink`/`storyFragment`, falas reativas, `cardsWonWith`, novo módulo `compendiumUI.js` e +2 eventos |
+| **Fase 14** | Feedback 3D & Simulação | ⬜ Pendente | — | — | `scene3d.js`, `audio.js`, `main.js`, `tests/balance.test.js` | VFX 3D + áudio para fusão/Sigilo/Ressonância/Execução e simulação determinística (Mulberry32) dos Vagões 1..5 |
+| **Fase 15** | Produção & Resiliência | ⬜ Pendente | — | — | `index.html`, `style.css`, `main.js`, `scene3d.js`, `audio.js`, `storage.js`, `metaStorage.js`, `settingsUI.js`, `scripts/build-models.mjs`, `README.md` | Loading screen + Draco nos `.glb`, Configurações (`settingsUI.js`), `visibilitychange`/`webglcontextlost`, responsividade 1366×768, tutorial da 1ª viagem, backup JSON e limpeza de caminhos absolutos |
 
 
 ## 6. Relatório Técnico Consolidado (Estado Pós-Fases 1 a 9)
@@ -354,50 +360,10 @@ Preencha esta tabela após concluir cada fase para manter rastreabilidade comple
 ### 6.4. Persistência Atual (`localStorage`)
 * **`expresso_do_alem_save_v1` (`version: 2`, compatível com `v1`):** `phase`, `wagon`, `hour`, `obols`, `ticketNotches`, `maxTicketNotches`, `maxHp`, `combatSpeed`, `board`, `stash`, `altarSacrificeUid`, `starterChoices`, `shopOffers`, `corridorSafeUnlocked`, `wagonMap`, `currentNodeId`, `mapSeed`, `activeDuelMode`, `seenEvents`, `wagonModifier`, `currentEnemy`, `activeEventId`, `corridorFlags`, `nextDuelBuff`.
 * **`expresso_do_alem_meta_v1` (`version: 1`, permanente):** `totalRuns`, `victories`, `bestWagonReached`, `totalDuelsWon`, `discoveredRelics`, `defeatedBosses`, `unlockedKits`, `selectedKitId`.
-
-
-## 6. Relatório Técnico Consolidado (Estado Pós-Fases 1 a 9)
-
-### 6.1. Estado Atual do Repositório
-* **Build & Testes:** `npm run build` (**Vite 6.4.6**, 22 módulos, ~1.10s, zero erros) e `npm test` (**Vitest 5.1.2**, 3 suítes / 11 testes passando em ~308ms).
-* **Catálogo de Conteúdo:** **27 relíquias** (24 normais — 8×1-slot, 8×2-slot, 8×3-slot — + **3 cartas amaldiçoadas**), **9 sigilos**, **6 sinergias de arquétipo (`TAG_SYNERGIES`)**, **6 eventos narrativos**, **4 modificadores de vagão**, **5 chefes com mecânica exclusiva + Fase 2 + formação alternativa (`altBoard`)** e **3 kits iniciais desbloqueáveis**.
-* **Arquivos intocados:** modelos `.glb` em `public/models/` e geometria/shaders 3D principais em `src/scene3d.js`.
-
-### 6.2. Novos Módulos Criados (Sem Dependências Circulares)
-
-| Arquivo | Linhas | Responsabilidade |
-| :--- | :---: | :--- |
-| `src/storage.js` | 229 | Persistência pura da run (`expresso_do_alem_save_v1`, `version: 2` com migração de `v1`) e validação rigorosa de tabuleiro, mapa, inimigo e evento. |
-| `src/metaStorage.js` | 142 | Meta-progressão isolada (`expresso_do_alem_meta_v1`), `STARTER_KITS` e Diário de Viagens (nunca apagada por `clearSavedRun()`). |
-| `src/boardManager.js` | 165 | Lógica pura de tabuleiro/maleta (`findInstanceByUid`, `removeInstanceEverywhere`, `findDuplicateRelic`, `previewMergeTier`, `getOverlappingBoardEntries`, `findFreeBoardSlot`, `placeOnBoard` com rollback atômico `{ ok, reason }`). |
-| `src/inspectorUI.js` | 214 | Factory `createInspectorUI` para tooltips dinâmicos, Inspetor de Carta 2D, tilt 2.5D e preview clicável de raridades. |
-| `src/mapGenerator.js` | 308 | Gerador determinístico (Mulberry32) de grafo DAG em 6 camadas (`generateWagonMap`, `getReachableNodeIds`, `MAP_NODE_META`). |
-| `src/mapUI.js` | 245 | Renderizador SVG Art Déco em estilo pergaminho/itinerário (`createMapUI`), furos picotados em nós visitados, pulso nos alcançáveis e botão minimizar. |
-| `src/enemyGenerator.js` | 178 | `generateEnemyEncounter(wagon, isElite, rng)` com orçamento escalado (≤ 8 slots, sem sobreposição) e 4 arquétipos de Elite com sigilos. |
-| `src/events.js` | 174 | Catálogo `NARRATIVE_EVENTS` (6 eventos temáticos de risco/recompensa), `pickRandomEvent(seenIds)` e `getEventById(id)`. |
-| `src/wagonModifiers.js` | 50 | 4 modificadores de vagão mapeados 1-para-1 aos 4 `OUTSIDE_BIOMES` de `src/scene3d.js`. |
-| `tests/combat.test.js`, `tests/generators.test.js`, `tests/boardManager.test.js` | 264 | Suíte Vitest (11 testes determinísticos em Node sem DOM/WebGL). |
-
-### 6.3. Resumo das Mudanças por Fase
-* **Fase 1 (Bugs & Perf):** removido `SIGILS` não usado em `combat.js`; emitido evento `'buff'` em `growOnStatus` + `case 'buff'` em `main.js`; `freezeTimer` movido para início de `stepActorItems`; simetria de empates periódicos antes de `checkEnd()`; `!this.scene3d.inCombat` em `handleKeyDown`; removido `<script type="importmap">` de `index.html`; `trackNoiseBuffer` reutilizável e `footstepFlip` em `audio.js`; removidos fallbacks 404 em `assetLoader.js`; `disposeGroup(holder)` em `catenaryPoles` (`scene3d.js`).
-* **Fase 1B (Hardening):** `alreadySaturated` avaliado antes do próprio `burn`/`poison` no Órgão dos Suspiros; Fisher-Yates com prioridade a não-congelados em `freezeRandomItems`; validação rigorosa de save em `loadSavedRun`; saída silenciosa de `exploring-mode` em `promptSigilMergeChoice`; `inCombat = true` mantido nos 850ms pós-combate + débito/persistência imediata do bilhete na derrota; compatibilidade `surface_render_method` / `blend_method` em `blender_scripts/utils.py`.
-* **Fase 2 (Arquitetura):** extração de `src/storage.js`, `src/boardManager.js` e `src/inspectorUI.js` mantendo 100% do comportamento.
-* **Fase 3 (Mapa Procedural):** substituição de `enterHour` por grafo DAG em 6 camadas (`mapGenerator.js` + `mapUI.js`), fase `'map'`, painel `#map-panel` minimizável e compatível com `exploring-mode`, e migração de save `v1 → v2`.
-* **Fase 4 (Duelos, Eventos & Modificadores):** `enemyGenerator.js` (comuns + Elites com sigilos e relíquia extra), `events.js` (6 eventos sem repetição), `wagonModifiers.js` (4 modificadores ligados aos biomas e integrados ao `CombatEngine`) e persistência anti-reroll (`seenEvents`, `wagonModifier`, `currentEnemy`, `activeEventId`).
-* **Fase 5 (Expansão de Cartas):** `describe(t)` dinâmico em todas as relíquias; `winObols: [1, 1, 2]` em `bilhete_dourado` lido genericamente em `main.js`; 6 novas relíquias (*Bússola Quebrada*, *Caixinha de Música*, *Vitrola Imperial*, *Lâmina de Latão*, *Caldeira Instável*, *Pacto do Maquinista*); suporte a `selfDamage`, `selfBurn`, `multicastIfTagAdj`, `hasteAdjByTag`, `buffAdjByTag`, `dmgPerTagOnBoard`; 6 xilogravuras + lore + badges de risco + reticências em `wrapCardText`.
-* **Fase 6 (Sinergias, Maldições & Sigilos):** `TAG_SYNERGIES` + `computeBoardSynergies` (`2` e `3+`) para todas as 6 tags (ambos os lados + barra `#synergy-bar`); 3 cartas amaldiçoadas (`bilhete_rasgado`, `corrente_enferrujada`, `ampulheta_vazia` — não vendíveis, sacrificáveis no Altar); 3 novos sigilos (`sobrecarga`, `espelho`, `sifao`).
-* **Fase 7 (Chefes Exclusivos & Fase 2):** `bossMechanic` + `altBoard` + `buildBossEncounter(wagon)` nos 5 `PASSENGERS` (*Véu Corrosivo*, *Pêndulo Descompassado*, *Fornalha de 1924*, *Ária do Crescendo*, *O Picotador Final*), Fase 2 única aos ≤50% HP e banner `#enemy-boss-mechanic` na HUD.
-* **Fase 8 (Corredor Tático & Meta-Progressão):** interações opcionais e limitadas em `door12`, `gramophone`, `clock`, `cabin_mirror` e `manifest` (`corridorFlags` + `nextDuelBuff` salvos na run); `src/metaStorage.js` (`expresso_do_alem_meta_v1`) com 3 Kits Iniciais (*Padrão*, *Alquimista*, *Foguista*) e modal **📖 Diário de Viagens**.
-* **Fase 9 (UX de Combate & Testes):** Pausa Tática (`⏸ Pausa`, `Space`/`P`) mantendo 3D/Inspetor 2D clicável; telemetria `CombatEngine.stats` + `getCombatSummary()` + modal de Relatório Pós-Duelo com **★ MVP**; prévia dourada de adjacência em `scene3d.js`; Vitest configurado (`npm test`) com 3 suítes (11 testes passando).
-
-### 6.4. Persistência Atual (`localStorage`)
-* **`expresso_do_alem_save_v1` (`version: 2`, compatível com `v1`):** `phase`, `wagon`, `hour`, `obols`, `ticketNotches`, `maxTicketNotches`, `maxHp`, `combatSpeed`, `board`, `stash`, `altarSacrificeUid`, `starterChoices`, `shopOffers`, `corridorSafeUnlocked`, `wagonMap`, `currentNodeId`, `mapSeed`, `activeDuelMode`, `seenEvents`, `wagonModifier`, `currentEnemy`, `activeEventId`, `corridorFlags`, `nextDuelBuff`.
-* **`expresso_do_alem_meta_v1` (`version: 1`, permanente):** `totalRuns`, `victories`, `bestWagonReached`, `totalDuelsWon`, `discoveredRelics`, `defeatedBosses`, `unlockedKits`, `selectedKitId`.
-
 
 ---
 
-## 7. Pendências — Redesign do Bilheteiro (Interrompido em 03/12, 10:26)
+## 7. Redesign do Bilheteiro (Retomado e Concluído em 04/12)
 
 ### 7.1. Contexto
 O jogador enviou um print do jogo e uma arte conceitual de referência. No jogo, o Bilheteiro aparecia **preto chapado**, pequeno e distante (atrás do banco vermelho, `z = -2.78`), com um **ponto branco no quepe parecendo um terceiro olho**, **mãos flutuando no ar** e um **anel branco de arame** atrás do quepe. A referência mostra um condutor curvado sobre a mesa, com sobretudo cinza-carvão envelhecido, rosto cadavérico com boca/olheiras pretas e dois olhos brancos minúsculos, alicate enferrujado na mão direita, garra esquerda apoiada na mesa e um eclipse negro com engrenagens no alto à direita.
@@ -418,30 +384,208 @@ O jogador enviou um print do jogo e uma arte conceitual de referência. No jogo,
   - **Novas posições de repouso:** `Head_Root (-0.03, 1.94, 0.44)`, `RightHand_Root (-0.64, 0.62, 0.68)`, `LeftHand_Root (0.76, 0.35, 0.62)`, `CosmicSoulOrb (-0.04, 0.06, 0.15)` (local à mão esquerda).
   - Foi removida a fumaça fantasma do antebraço (`RHand/LHand_GhostWisp`), e `create_spectral_coat_vortex` mudou de assinatura (sem `void_mat`).
 
-### 7.3. Próximos passos (em ordem)
-1. **Rodar o Blender na 2ª passada:**
-   `& "D:\Felipe\blender-4.3.2-windows-x64\blender.exe" --background --python "<artifacts>\scratch\verify_conductor_render.py"`
-   - O script já foi ajustado (mesa em `y = -0.06`, câmera frontal 1280×800). **Ajuste necessário:** a mesa de referência deve ficar em Y local ≈ **0.35** (onde está a `LeftHand_Root`) para validar o contato da garra.
-   - Possíveis erros: `rot_from_t3`, splines NURBS em `create_tube_curve(smooth=True)`, `add_bevel` na placa do quepe e `transform_apply` nas platinas.
-2. **Inspecionar os PNGs** (`conductor_preview_3q.png`, `conductor_preview_closeup.png`) e comparar com a referência: olhos visíveis abaixo da aba, eclipse inteiro acima do quepe, garra na mesa, alicate legível, sobretudo carvão com dobras visíveis.
-3. **`src/scene3d.js` — nada foi alterado ainda.** Fazer:
-   - `buildConductor()` (~l.763) e `update()` (~l.2004–2005): base em **`(-0.38, -0.40, -2.62)`** com **`scale.setScalar(1.18)`**, para a garra (Y local 0.35) cair em Y ≈ 0.01 na borda da mesa (`Z = -1.86`). Validar que ela não cobre os slots inimigos (moldura em `Z = -1.53`). Reduzir o balanço vertical (`± 0.044` → `± 0.01`), senão a garra atravessa/flutua sobre a mesa.
-   - Atualizar o cálculo do olhar (`dzToPlayer`, l.~2088) com o novo Z base.
-   - `conductorHead.position.y`: `2.02` → `1.94`; pitch base `0.06` → `0.0`.
-   - `rightHand` repouso: `(-0.64, 0.62, 0.68)`; recalibrar os deltas do `triggerConductorPunch` (hoje partem de `-0.62, 0.44, 0.72`, com escala 1.18 e novo Z base).
-   - `leftHand` repouso: `(0.76, 0.35, 0.62)` com oscilação mínima em Y (`± 0.006`) para continuar apoiada.
-   - `cosmicSoulOrb.position.y`: `-0.12` → `0.06`.
-   - **`applyConductorShadowMaterials()` (l.883–1008) — causa do preto chapado:**
-     - Remover `gl_FragColor.rgb *= (0.62 - rimFade*0.22)` → usar `~(0.96 - rimFade*0.14)` + leve rim quente.
-     - Remover o `roughness ≥ 0.86` forçado em todo o corpo.
-     - Corpo opaco: `transparent = false`, `depthWrite = true`, sem o `alpha *=` no fragment (só `Ghost_ShadowShroud*` fica translúcido).
-     - `BoneEye`: `toneMapped = false`.
-     - `Eclipse_PaleCorona`: transparente, `depthWrite = false`, respeitando o vertex alpha (não forçar `opacity = 0.55`).
-     - `Abyssal_FaceShadow`: `color 0x000000`, `roughness 1`.
-     - `Forearm_GhostSmoke`: opacidade ~0.10–0.24.
-     - Mudar `customProgramCacheKey` para `_v3`.
-4. `npm test` + `npm run build`, atualizar `conductor_redesign_report.md` e pedir ao jogador `Ctrl+Shift+R` em `http://localhost:5173/` (dev server `task-370` ativo).
+### 7.3. Etapas Concluídas na Retomada e Refinamento Final (04/12)
+1. **Reconstrução anatômica 1:1 do Bilheteiro (`blender_scripts/props/conductor.py` → `conductor.glb`):**
+   - Modelo reconstruído em escala métrica da cabine com sobretudo longo até `y = -0.82`, ombros contínuos sem emenda, lapelas, 6 botões de latão, bolso e corrente de relógio.
+   - Rosto em cinza-carvão escuro (`Conductor_DarkCharcoalFace`: `(0.015, 0.014, 0.018)`, `roughness = 0.95`), olhos branco-marfim emissivos (`Eye_IrisCore_L/R`) visíveis sob a aba do quepe, alicate metálico encaixado na palma fechada direita e garra esquerda apoiada sobre o mogno.
+   - Eclipse centralizado exatamente em `X = 0.0` (`CosmicHalo_Outer/Inner` em `(0.0, 0.21, -0.32)`, escala `0.85x`) e conjunto cabeça/quepe escalado em `1.23x` sob `Head_SculptScaleGrp`.
+2. **Alinhamento de câmera e altura na cabine (`src/scene3d.js`):**
+   - `this.conductor` posicionado em `(-0.42, 0.028, -2.84)` com escala `1.64x` (olhos na mesma altura do jogador em primeira pessoa `fpPos.y = 2.22`), luz dedicada no box (`conductorBoothLight`) e névoa restrita atrás dos ombros.
+3. **Primeiro pacote de atualização das cartas (04/12):**
+   - Catálogo ampliado para **30 relíquias** (+*Cinzeiro de Prata*, *Diário de Bordo*, *Sinete do Condutor*), mecânicas `cleanseSelf`, `executeBonusPct` e **Ressonância de Sigilo** (`+2 Poder inicial`), `CARD_STORY_META`, `KEYWORD_GLOSSARY`, molduras/tintas por tag em `card2d.js` e sussurros narrativos em `main.js`.
+   - `npm test`: **3 suítes / 12 testes passando**; `npm run build`: **22 módulos, zero erros**.
 
-### 7.4. Observações
-- A seção **6 está duplicada** neste arquivo (linhas ~320 e ~359) e precisa ser deduplicada.
-- Restrições mantidas: preservar os nomes de nós (`Head_Root`, `CosmicHalo_Outer/Inner`, `RightHand_Root`, `LeftHand_Root`, `CosmicSoulOrb`, `Ghost_ShadowShroud*`); não tocar em `combat.js`, `data.js`, `train_cabin.py` e `train_corridor.py`.
+---
+
+## 8. Roadmap — Grande Atualização do Sistema & Gráficos das Cartas (Fases 10 a 15)
+
+Este roadmap organiza a evolução completa das cartas do *Expresso do Além* em ordem lógica de arquitetura — **gráficos e pipeline de texturas → mecânicas posicionais e palavras-chave → raridade, economia e piso de cooldown → história e compêndio modular → feedback tátil 3D/áudio e simulação determinística**.
+
+> **Regra de execução (fluxo em 2 etapas):** Antes de cada fase, crie um checkpoint no Git (`git commit` + `git tag pre-fase-X`), peça o **plano técnico primeiro** e só aprove a edição após validar os arquivos que serão tocados. Ao final, rode `npm test` + `npm run build` e atualize a Seção 5.
+
+| Fase | Foco | Arquivos Principais | Entregáveis |
+| :--- | :--- | :--- | :--- |
+| **Fase 10** | **Gráficos, Ilustrações e Identidade Visual das Cartas** | `public/cards/*.webp`, `src/card2d.js`, `src/scene3d.js` | Loader assíncrono `.webp` (`512x512`), `oldTexture.dispose()` contra vazamento de VRAM, molduras por estado, `renderCardBackCanvas` e brilho 3D |
+| **Fase 11** | **Mecânicas Posicionais, Palavras-Chave e Clareza Tática** | `src/data.js`, `src/combat.js`, `src/card2d.js`, `src/scene3d.js`, `tests/combat.test.js` | `edgeBonus`, `centerBonus`, `burnDetonate`/`shieldConvert`, `notchScaling` (`missingNotches`), badges curtos e prévia dourada Borda/Centro 3D |
+| **Fase 12** | **Raridades, Economia, Curva de Loja e Piso de Cooldown** | `src/data.js`, `src/combat.js`, `src/enemyGenerator.js`, `src/storage.js`, `src/main.js`, `src/card2d.js`, `src/inspectorUI.js` | `rarity` separado de `tier`, ponderação por Vagão 1..5, `seenUniqueRelics` no save, proteção contra azar e piso de cooldown `>= 0.9s` |
+| **Fase 13** | **História, Memórias de 1924 e Compêndio Ilustrado** | `src/data.js`, `src/events.js`, `src/metaStorage.js`, `src/compendiumUI.js`, `src/main.js`, `src/inspectorUI.js` | `passengerLink`/`storyFragment`, falas reativas em duelo, `cardsWonWith`, novo módulo `compendiumUI.js` e +2 eventos de cartas |
+| **Fase 14** | **Feedback Tátil 3D/Áudio e Simulação Determinística** | `src/scene3d.js`, `src/audio.js`, `src/main.js`, `tests/balance.test.js` | VFX 3D + áudio para fusão/Sigilo/Ressonância/Execução e suíte `balance.test.js` (Mulberry32) calibrando os Vagões 1..5 |
+| **Fase 15** | **Polimento de Produção, Resiliência e Onboarding** | `index.html`, `src/assetLoader.js`, `src/settingsUI.js`, `src/main.js`, `src/scene3d.js`, `src/audio.js`, `src/storage.js`, `src/metaStorage.js`, `src/style.css`, `scripts/build-models.mjs`, `README.md` | Loading screen + Draco nos `.glb`, Configurações (`settingsUI.js`), `visibilitychange`/`webglcontextlost`, responsividade 1366×768, tutorial da 1ª viagem, backup JSON e limpeza de caminhos absolutos |
+
+---
+
+### Fase 10 — Gráficos, Ilustrações e Identidade Visual das Cartas
+
+**Objetivo:** Elevar as cartas para peças visuais memoráveis no estilo *Inscryption* / anos 1920, com pipeline assíncrono leve (`.webp`) e gerenciamento seguro de memória WebGL.
+
+* **Arquivos:** `public/cards/*.webp`, `src/card2d.js`, `src/scene3d.js`.
+* **Especificação Técnica:**
+  * **Loader assíncrono (`src/card2d.js`):** carregar artes dedicadas em formato **`.webp` (`512×512`)** com cache em memória e callback de notificação ao concluir, usando `drawRelicWoodcutArt` como fallback imediato enquanto a imagem carrega (ou caso o arquivo ainda não exista).
+  * **Molduras, Texturas & Verso (`src/card2d.js`):** texturas procedurais de pergaminho envelhecido distintas por estado (`Bronze`, `Prata`, `Ouro` e `Amaldiçoada` com bordas rasgadas/queimadas), marcas de picote ferroviário e função **`renderCardBackCanvas`** (*"Expresso do Além — 1924"*) para cartas ocultas/eventos.
+  * **Placas 3D sem vazamento de VRAM (`src/scene3d.js`):** ao re-renderizar placas 3D após o carregamento assíncrono de uma arte, garantir **`oldTexture.dispose()`** antes de substituir a textura no material; adicionar brilho sutil na borda da carta 3D para cartas com **Ressonância de Sigilo** ou **Sinergia 3+**.
+
+> **Prompt para o Antigravity (Fase 10):**
+```markdown
+Vamos executar a Fase 10 do Expresso do Além: Gráficos, Ilustrações e Identidade Visual das Cartas.
+
+Fluxo obrigatório em 2 etapas:
+1. Primeiro, apresente apenas o plano técnico detalhando as alterações em `src/card2d.js`, `src/scene3d.js` e `public/cards/`. Aguarde minha aprovação antes de editar.
+2. Após aprovação, implemente:
+   - Em `src/card2d.js`: loader assíncrono de artes `public/cards/<id>.webp` (512x512) com cache em memória, callback de atualização e fallback imediato para `drawRelicWoodcutArt`; molduras e texturas distintas para Bronze, Prata, Ouro e Amaldiçoada (bordas rasgadas/queimadas), marcas de picote ferroviário e `renderCardBackCanvas` ("Expresso do Além — 1924").
+   - Em `src/scene3d.js`: re-renderização de placas 3D quando a arte carregar chamando obrigatoriamente `oldTexture.dispose()` antes da troca (sem vazamento de VRAM), além de brilho sutil na borda para Ressonância de Sigilo ou Sinergia 3+.
+   - Gere as primeiras artes `.webp` (512x512) em `public/cards/`.
+3. Ao final, rode `npm test` e `npm run build` e confirme que não há erros.
+```
+
+---
+
+### Fase 11 — Mecânicas Posicionais, Palavras-Chave e Clareza Tática
+
+**Objetivo:** Consolidar toda a profundidade mecânica das cartas (posicionamento, conversão elemental e interação com o Bilhete) **antes** de calibrar raridades e economia.
+
+* **Arquivos:** `src/data.js`, `src/combat.js`, `src/card2d.js`, `src/scene3d.js`, `tests/combat.test.js`.
+* **Especificação Técnica:**
+  * **Novos gatilhos no `CombatEngine` (`src/combat.js`):**
+    * `edgeBonus`: bônus quando a carta está nos slots extremos (`0` ou `8 - size`).
+    * `centerBonus`: bônus quando cercada por vizinhos em ambos os lados (`left && right`).
+    * `burnDetonate` / `shieldConvert`: conversão de excesso de Chama ou Escudo em impacto/cura.
+    * `notchScaling`: poder extra conforme marcas perdidas no Bilhete de Passagem, recebendo **`missingNotches`** no construtor do `CombatEngine`.
+  * **Clareza na carta 2D (`src/card2d.js`, `src/data.js`):** padronizar badges curtos (`[Borda]`, `[Centro]`, `[Adjacência]`, `[Execução]`, `[Custo]`).
+  * **Prévia 3D (`src/scene3d.js`):** estender a prévia dourada de adjacência ao arrastar cartas para destacar também slots de **Borda** e **Centro** quando a carta possuir gatilho posicional.
+  * **Testes (`tests/combat.test.js`):** cobrir todos os novos gatilhos posicionais, conversão e `notchScaling`.
+
+> **Prompt para o Antigravity (Fase 11):**
+```markdown
+Vamos executar a Fase 11 do Expresso do Além: Mecânicas Posicionais, Palavras-Chave e Clareza Tática.
+
+Fluxo obrigatório em 2 etapas:
+1. Primeiro, apresente o plano técnico listando exatamente o que será alterado em `src/data.js`, `src/combat.js`, `src/card2d.js`, `src/scene3d.js` e `tests/combat.test.js`. Aguarde aprovação.
+2. Após aprovação, implemente:
+   - Em `src/combat.js`: `edgeBonus` (slots `0` ou `8 - size`), `centerBonus` (`left && right`), `burnDetonate` / `shieldConvert` e `notchScaling` (aceitando `missingNotches` no construtor de `CombatEngine`).
+   - Em `src/data.js` e `src/card2d.js`: padronização dos badges curtos (`[Borda]`, `[Centro]`, `[Adjacência]`, `[Execução]`, `[Custo]`) e descrições objetivas.
+   - Em `src/scene3d.js`: estender a prévia dourada ao arrastar para destacar slots válidos de Borda/Centro em cartas posicionais.
+   - Em `tests/combat.test.js`: adicionar testes determinísticos cobrindo os novos gatilhos.
+3. Ao final, rode `npm test` e `npm run build`.
+```
+
+---
+
+### Fase 12 — Raridades, Economia, Curva de Loja e Piso de Cooldown
+
+**Objetivo:** Com todas as mecânicas fechadas na Fase 11, estruturar a **raridade de obtenção**, proteger contra duplicatas/loops infinitos e equilibrar a curva do Vagão 1 ao 5.
+
+* **Arquivos:** `src/data.js`, `src/combat.js`, `src/enemyGenerator.js`, `src/storage.js`, `src/main.js`, `src/card2d.js`, `src/inspectorUI.js`.
+* **Especificação Técnica:**
+  * **Separação `rarity` × `tier` (`src/data.js`, `src/card2d.js`, `src/inspectorUI.js`):** adicionar `rarity` (`'common' | 'uncommon' | 'rare' | 'unique' | 'cursed'`) distinto do `tier` de fusão (`Bronze/Prata/Ouro`), exibindo rótulo e cor no Inspetor 2D e na loja.
+  * **Ofertas ponderadas e proteção contra azar (`src/main.js`):** ponderar loja e recompensas por `rarity` conforme o Vagão (`1..5`), sem itens repetidos na mesma vitrine e garantindo opção ofensiva ou de sustentação compatível.
+  * **Persistência de Únicas (`src/storage.js`):** persistir **`seenUniqueRelics: string[]`** no save da run para que relíquias `'unique'` (máximo 1 por run) nunca se repitam mesmo após `F5`.
+  * **Piso global de Cooldown (`src/combat.js`):** impor **`>= 0.9s`** de cooldown efetivo mínimo no `CombatEngine` para impedir loops infinitos de Pressa/Recarga.
+  * **Curva Inimiga (`src/enemyGenerator.js`):** ajustar orçamento e seleção de peças inimigas para acompanhar a nova curva de raridade.
+
+> **Prompt para o Antigravity (Fase 12):**
+```markdown
+Vamos executar a Fase 12 do Expresso do Além: Raridades, Economia, Curva de Loja e Piso de Cooldown.
+
+Fluxo obrigatório em 2 etapas:
+1. Primeiro, apresente o plano técnico detalhando mudanças em `src/data.js`, `src/combat.js`, `src/enemyGenerator.js`, `src/storage.js`, `src/main.js`, `src/card2d.js` e `src/inspectorUI.js`. Aguarde aprovação.
+2. Após aprovação, implemente:
+   - `rarity` (`'common' | 'uncommon' | 'rare' | 'unique' | 'cursed'`) separado do `tier` (`Bronze/Prata/Ouro`), exibido com cor/rótulo em `card2d.js`, `inspectorUI.js` e loja (`main.js`).
+   - Ponderação de ofertas por Vagão (1..5) sem duplicatas na vitrine e proteção contra azar (garantir opção ofensiva ou de sustentação).
+   - Persistência de `seenUniqueRelics: string[]` em `src/storage.js` (mantendo compatibilidade com saves existentes) para bloquear repetição de `'unique'` na mesma run mesmo após F5.
+   - Piso global de cooldown efetivo (`>= 0.9s`) no `CombatEngine` (`src/combat.js`) e ajuste de curva em `src/enemyGenerator.js`.
+3. Ao final, rode `npm test` e `npm run build`.
+```
+
+---
+
+### Fase 13 — História, Memórias de 1924 e Compêndio Ilustrado
+
+**Objetivo:** Transformar as cartas no fio condutor narrativo do trem e extrair uma UI modular para o Compêndio sem voltar a inflar `src/main.js`.
+
+* **Arquivos:** `src/data.js`, `src/events.js`, `src/metaStorage.js`, `src/compendiumUI.js` *(novo módulo)*, `src/main.js`, `src/inspectorUI.js`.
+* **Especificação Técnica:**
+  * **Vínculo com Passageiros e 1924 (`src/data.js`, `src/main.js`):** adicionar `passengerLink` e `storyFragment` em `CARD_STORY_META`; disparar falas reativas exclusivas dos chefes e do Bilheteiro ao iniciar duelo carregando uma relíquia ligada à história deles.
+  * **Meta-progressão (`src/metaStorage.js`):** expandir `expresso_do_alem_meta_v1` com **`cardsWonWith: string[]`** registrando todas as cartas levadas até a vitória no Vagão 5.
+  * **Novo módulo `src/compendiumUI.js`:** seguir o mesmo padrão desacoplado de `mapUI.js` e `inspectorUI.js` (sem dependências circulares) para renderizar a galeria clicável do Diário de Viagens (abrindo qualquer carta no Inspetor 2D) sem inchar `src/main.js`.
+  * **Eventos narrativos (`src/events.js`):** adicionar 2 novos eventos interagindo diretamente com cartas amaldiçoadas ou raras.
+
+> **Prompt para o Antigravity (Fase 13):**
+```markdown
+Vamos executar a Fase 13 do Expresso do Além: História, Memórias de 1924 e Compêndio Ilustrado.
+
+Fluxo obrigatório em 2 etapas:
+1. Primeiro, apresente o plano técnico detalhando `src/compendiumUI.js` (novo módulo desacoplado) e as alterações em `src/data.js`, `src/events.js`, `src/metaStorage.js`, `src/main.js` e `src/inspectorUI.js`. Aguarde aprovação.
+2. Após aprovação, implemente:
+   - `passengerLink` e `storyFragment` em `CARD_STORY_META` (`src/data.js`) + falas reativas exclusivas em `src/main.js` ao enfrentar um chefe portando uma relíquia ligada a ele.
+   - `cardsWonWith: string[]` em `src/metaStorage.js` (`expresso_do_alem_meta_v1`).
+   - Extração do módulo `src/compendiumUI.js` (padrão `mapUI.js`/`inspectorUI.js`, sem dependências circulares) para renderizar o Compêndio Ilustrado clicável integrado ao Inspetor 2D.
+   - 2 novos eventos em `src/events.js` interagindo com cartas amaldiçoadas/raras.
+3. Ao final, rode `npm test` e `npm run build`.
+```
+
+---
+
+### Fase 14 — Feedback Tátil 3D/Áudio e Simulação Determinística de Balanceamento
+
+**Objetivo:** Dar impacto físico/sonoro às interações de cartas e validar matematicamente toda a curva do jogo com simulações determinísticas reproduzíveis.
+
+* **Arquivos:** `src/scene3d.js`, `src/audio.js`, `src/main.js`, `tests/balance.test.js` *(novo)*.
+* **Especificação Técnica:**
+  * **VFX 3D e Áudio Procedural (`src/scene3d.js`, `src/audio.js`, `src/main.js`):** partículas e pulso luminoso ao **fundir cartas** (`Bronze → Prata → Ouro`), carimbo/faísca ao **gravar Sigilo**, aura na ativação de **Ressonância** e destaque de impacto em golpes de **Execução**, acompanhados de síntese Web Audio dedicada.
+  * **Simulação Determinística (`tests/balance.test.js`):** usar **PRNG determinístico com semente fixa (Mulberry32)** para simular duelos completos no `CombatEngine` entre os **6 arquétipos** (*Tempo*, *Chama*, *Miasma*, *Armadura*, *Oculto*, *Relíquia*) e os encontros dos Vagões `1..5`, detectando outliers de DPS, vitórias triviais ou loops infinitos e calibrando os números finais de `src/data.js`.
+
+> **Prompt para o Antigravity (Fase 14):**
+```markdown
+Vamos executar a Fase 14 do Expresso do Além: Feedback Tátil 3D/Áudio e Simulação Determinística de Balanceamento.
+
+Fluxo obrigatório em 2 etapas:
+1. Primeiro, apresente o plano técnico para `src/scene3d.js`, `src/audio.js`, `src/main.js` e `tests/balance.test.js`. Aguarde aprovação.
+2. Após aprovação, implemente:
+   - VFX 3D em `src/scene3d.js` e sons procedurais em `src/audio.js` para fusão de raridade (`Bronze → Prata → Ouro`), gravação de Sigilo, ativação de Ressonância e golpe de Execução.
+   - Novo arquivo `tests/balance.test.js` usando PRNG determinístico Mulberry32 (semente fixa) para simular os 6 arquétipos contra encontros dos Vagões 1..5, validando ausência de loops infinitos, DPS fora da curva ou vitórias triviais, e calibrando eventuais ajustes em `src/data.js`.
+3. Ao final, rode `npm test` e `npm run build` e atualize as Seções 5 e 6 do arquivo caixa preta.
+```
+
+---
+
+### Fase 15 — Polimento de Produção, Resiliência e Onboarding
+
+**Objetivo:** Fechar todas as lacunas operacionais de carregamento, configurações, estabilidade no navegador, tutorial da primeira viagem, proteção de save e higiene de repositório para distribuição em produção.
+
+* **Arquivos:** `index.html`, `src/assetLoader.js`, `src/settingsUI.js` *(novo módulo)*, `src/main.js`, `src/scene3d.js`, `src/audio.js`, `src/storage.js`, `src/metaStorage.js`, `src/style.css`, `scripts/build-models.mjs`, `README.md`, `blender_scripts/`.
+* **Especificação Técnica:**
+  * **Tela de Carregamento & Compressão Draco (`index.html`, `src/assetLoader.js`, `src/scene3d.js`, `scripts/build-models.mjs`):**
+    * Overlay de carregamento Art Déco com barra de progresso real (`THREE.LoadingManager` / progresso de `.glb` + pré-cache essencial), evitando tela vazia ou cabine montando aos pedaços.
+    * Suporte a `DRACOLoader` em `src/assetLoader.js` e exportação/otimização dos `.glb` com compressão Draco para reduzir o peso inicial (~5,3 MB).
+  * **Menu de Configurações (`src/settingsUI.js` *novo módulo*, `src/audio.js`, `src/scene3d.js`):**
+    * Painel acessível via botão `⚙` ou tecla `Esc`, persistido em `localStorage` (`expresso_do_alem_settings_v1`):
+      * Volumes separados (**Geral**, **Efeitos**, **Ambiente/Trilhos**) + botão de **Mudo** rápido.
+      * **Qualidade Gráfica** (`Baixa` / `Média` / `Alta` — ajustando `pixelRatio`, sombras e densidade de partículas).
+      * Acessibilidade: opção para **reduzir tremor de tela** (`triggerImpactShake`).
+  * **Resiliência do Navegador & Responsividade (`src/main.js`, `src/scene3d.js`, `src/style.css`):**
+    * Listener `visibilitychange`: pausar automaticamente o combate e silenciar/atenuar o áudio ambiente ao trocar de aba ou minimizar, evitando saltos de `dt`.
+    * Listeners `webglcontextlost` e `webglcontextrestored` no canvas 3D com aviso amigável e recuperação segura.
+    * Revisão de layout responsivo em resoluções menores (ex.: `1366×768`) para evitar sobreposição entre HUD, barra de sinergias, maleta e slots 3D.
+  * **Onboarding / Tutorial Curto (`src/metaStorage.js`, `src/main.js`):**
+    * Fluxo opcional de 3 a 4 balões contextuais do Bilheteiro apenas na primeira viagem (arrastar/posicionar peças, fundir duplicatas, ler sinergias/adjacência e pausar com `Espaço`), com botão **Pular** e flag `tutorialCompleted` em `expresso_do_alem_meta_v1`.
+  * **Proteção de Save & Backup JSON (`src/storage.js`, `src/metaStorage.js`, `src/settingsUI.js`):**
+    * Blindar todas as leituras/escritas de `localStorage` com `try/catch` (modo anônimo / cota cheia).
+    * Botões de **Exportar / Importar Save (JSON)** dentro das Configurações para migrar progresso entre dispositivos.
+  * **Higiene de Repositório (`README.md`, `scripts/build-models.mjs`, `blender_scripts/`):**
+    * Remover caminhos absolutos locais (`D:\Felipe`) e consolidar helpers duplicados nos scripts Blender listados na Seção 2.
+
+> **Prompt para o Antigravity (Fase 15):**
+```markdown
+Vamos executar a Fase 15 do Expresso do Além: Polimento de Produção, Resiliência e Onboarding.
+
+Fluxo obrigatório em 2 etapas:
+1. Primeiro, apresente apenas o plano técnico detalhando o novo módulo `src/settingsUI.js` e as alterações em `index.html`, `src/assetLoader.js`, `src/main.js`, `src/scene3d.js`, `src/audio.js`, `src/storage.js`, `src/metaStorage.js`, `src/style.css`, `scripts/build-models.mjs`, `README.md` e `blender_scripts/`. Aguarde minha aprovação antes de editar.
+2. Após aprovação, implemente:
+   - Overlay de carregamento Art Déco com progresso real (`THREE.LoadingManager`) e `DRACOLoader` em `src/assetLoader.js` (com compressão Draco nos `.glb`).
+   - Novo módulo `src/settingsUI.js` (`⚙` / `Esc`) persistido em `expresso_do_alem_settings_v1` (volumes Geral/Efeitos/Ambiente + Mudo, Qualidade Gráfica Baixa/Média/Alta e opção de reduzir tremor de tela).
+   - Resiliência (`visibilitychange` pausando combate/áudio; `webglcontextlost`/`webglcontextrestored` no canvas 3D) e responsividade em `1366x768`.
+   - Tutorial curto de 3–4 balões do Bilheteiro na 1ª viagem com botão Pular e `tutorialCompleted` em `expresso_do_alem_meta_v1`.
+   - `try/catch` em todo acesso ao `localStorage` e botões Exportar/Importar Save (JSON) nas Configurações.
+   - Limpeza de caminhos absolutos (`D:\Felipe`) em `README.md`/`scripts/build-models.mjs` e consolidação de helpers duplicados em `blender_scripts/`.
+3. Ao final, rode `npm test` e `npm run build` e atualize as Seções 5 e 6 do arquivo caixa preta.
+```

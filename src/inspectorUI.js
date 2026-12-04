@@ -1,9 +1,17 @@
 // Tooltips & 2D Inscryption Card Inspector UI Controller
 
-import { RELICS, SIGILS, TIERS } from './data.js';
+import {
+  RELICS,
+  SIGILS,
+  TIERS,
+  CARD_STORY_META,
+  KEYWORD_GLOSSARY,
+  hasSigilResonance
+} from './data.js';
 import {
   CARD_LORE_AND_TIPS,
   extractPrimaryBadges,
+  extractCardKeywords,
   renderInscryptionCardCanvas
 } from './card2d.js';
 
@@ -26,19 +34,23 @@ export function createInspectorUI({ dom, audio, getCombat, getCurrentPassenger }
     if (!def) return;
     const sig = inst.sigil ? SIGILS[inst.sigil] : null;
     const defaultSig = SIGILS[def.defaultSigil];
+    const story = CARD_STORY_META[inst.id];
+    const resonant = hasSigilResonance(def, inst.sigil);
 
     dom.tooltip.innerHTML = `
       <div class="tt-header">
         <span class="tt-title">${def.name}</span>
         <span class="choice-tag tier-${TIERS[inst.tier]}">${TIERS[inst.tier]}</span>
       </div>
+      ${story ? `<div style="font-size:0.74rem;color:#b8a58b;margin-bottom:4px;font-style:italic">${story.origin}</div>` : ''}
       <div class="tt-badges">
         <span class="tt-badge">${def.size} Slot${def.size > 1 ? 's' : ''}</span>
         <span class="tt-badge">⏱ ${def.cooldown.toFixed(1)}s</span>
         <span class="tt-badge" style="color:${def.accent}">${def.tag}</span>
+        ${def.cursed ? `<span class="tt-badge" style="color:#fda4af;border-color:#be185d">Maldição</span>` : ''}
       </div>
       <div class="tt-desc">${def.describe(inst.tier)}</div>
-      ${sig ? `<div class="tt-sigil"><strong>${sig.glyph} ${sig.name}:</strong> ${sig.desc}</div>` : `<div style="font-size:0.8rem;color:#9c8d78">Sigilo latente no Altar: ${defaultSig.glyph} ${defaultSig.name}</div>`}
+      ${sig ? `<div class="tt-sigil"><strong>${sig.glyph} ${sig.name}:</strong> ${sig.desc}${resonant ? ' <span style="color:#f5d88c">(◈ Ressonância +2 Poder)</span>' : ''}</div>` : `<div style="font-size:0.8rem;color:#9c8d78">Sigilo latente no Altar: ${defaultSig.glyph} ${defaultSig.name}</div>`}
       <div style="margin-top:6px;padding-top:5px;border-top:1px solid rgba(212,175,99,0.2);font-size:0.75rem;color:#d4af63">🔍 Botão Direito ou Tecla [I] para Analisar Carta 2D</div>
     `;
 
@@ -62,11 +74,25 @@ export function createInspectorUI({ dom, audio, getCombat, getCurrentPassenger }
     const def = RELICS[inst.id];
     const activeSig = inst.sigil ? SIGILS[inst.sigil] : null;
     const latentSig = SIGILS[def.defaultSigil];
+    const resonant = hasSigilResonance(def, inst.sigil);
+    const story = CARD_STORY_META[inst.id] || {
+      origin: 'Expresso do Além',
+      whisper: '“Uma lembrança deixada sobre o mogno do vagão.”'
+    };
     const analysis = CARD_LORE_AND_TIPS[inst.id] || {
       lore: '“Uma lembrança deixada sobre o mogno do Expresso.”',
       positioning: 'Posicione estrategicamente considerando seus vizinhos.',
       synergies: []
     };
+    const keywords = extractCardKeywords(def, inst.sigil);
+    const keywordsHtml = keywords
+      .map((kw) => {
+        const g = KEYWORD_GLOSSARY[kw];
+        if (!g) return '';
+        return `<div style="font-size:0.84rem;color:#e5d8c3;line-height:1.3"><strong style="color:${g.color}">${g.icon} ${kw}:</strong> ${g.desc}</div>`;
+      })
+      .filter(Boolean)
+      .join('');
 
     // Check if there is a live runtime combat item for extra real-time metrics
     let runtimeItem = null;
@@ -110,9 +136,13 @@ export function createInspectorUI({ dom, audio, getCombat, getCurrentPassenger }
       <div>
         <div class="inspector-eyebrow">${(meta.owner || 'INSPEÇÃO DE CARTA 2D').toUpperCase()} · ${def.size} SLOT${def.size > 1 ? 'S' : ''} · ⏱ ${def.cooldown.toFixed(1)}s</div>
         <h2 class="inspector-title">${def.name} <span class="choice-tag tier-${TIERS[inst.tier]}" style="vertical-align:middle;font-size:0.8rem">${TIERS[inst.tier]}</span></h2>
+        <div style="font-size:0.82rem;color:#c9b493;margin-top:2px">🚂 <strong>Origem:</strong> ${story.origin}</div>
       </div>
 
-      <div class="inspector-lore">${analysis.lore}</div>
+      <div class="inspector-lore">
+        <div>${analysis.lore}</div>
+        <div style="margin-top:6px;font-size:0.84rem;color:#d4af63;font-style:italic">💬 Memória da peça: ${story.whisper}</div>
+      </div>
 
       <div class="synergy-chips">${badgesHtml}<span class="synergy-chip">Tag: <strong>${def.tag}</strong></span><span class="synergy-chip">Valor Base: <strong>${def.cost} ◈</strong></span></div>
 
@@ -136,10 +166,20 @@ export function createInspectorUI({ dom, audio, getCombat, getCurrentPassenger }
           ? `<p style="margin-bottom:6px;color:${activeSig.color}"><strong>Sigilo Gravado (${activeSig.glyph} ${activeSig.name}):</strong> ${activeSig.desc}</p>`
           : `<p style="margin-bottom:6px;color:#b5a58d"><em>Nenhum Sigilo extra gravado nesta carta no momento.</em></p>`
         }
+        ${resonant
+          ? `<p style="margin-bottom:6px;color:#f5d88c;font-size:0.88rem"><strong>◈ Ressonância Ativa:</strong> este Sigilo tem afinidade com ${def.name} e concede <strong>+2 Poder inicial</strong> no duelo!</p>`
+          : ''
+        }
         <p style="font-size:0.9rem;color:#d6c8b4">
           <strong>Se sacrificada no Altar:</strong> concede <span style="color:${latentSig.color}">${latentSig.glyph} ${latentSig.name}</span> (<em>${latentSig.desc}</em>)
         </p>
       </div>
+
+      ${keywordsHtml ? `
+      <div class="inspector-section">
+        <h4>📖 GLOSSÁRIO DE PALAVRAS-CHAVE</h4>
+        <div style="display:flex;flex-direction:column;gap:4px">${keywordsHtml}</div>
+      </div>` : ''}
 
       <div class="inspector-section">
         <h4>🧭 ANÁLISE TÁTICA & SINERGIAS</h4>

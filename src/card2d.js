@@ -1,6 +1,6 @@
 // 2D Inscryption-Style Card Renderer, Woodcut Ink Artworks & Deep Card Analysis
 
-import { RELICS, SIGILS, TIERS } from './data.js';
+import { RELICS, SIGILS, TIERS, hasSigilResonance } from './data.js';
 
 export const CARD_LORE_AND_TIPS = {
   relogio_bolso: {
@@ -137,8 +137,49 @@ export const CARD_LORE_AND_TIPS = {
     lore: '“Sem areia para correr, ela rouba segundos das peças vizinhas — mas esconde o segredo do Sigilo do Sifão.”',
     positioning: 'Guarde na Maleta até encontrar um Altar do Picotador e transfira o Sigilo do Sifão para um acelerador rápido.',
     synergies: ['Relógio Parado', 'Sineta de Recepção', 'Altar do Picotador']
+  },
+  cinzeiro_prata: {
+    lore: '“Cinzeiro de prata escurecida do fumódromo. Absorve fuligem e vapores antes que sufoquem o viajante.”',
+    positioning: 'Excelente peça de limpeza contra chefes de Chama/Miasma ou em conjunto com a Caldeira Instável.',
+    synergies: ['Caldeira Instável (limpa sua própria auto-Chama!)', 'Órgão dos Suspiros', 'Frasco de Lágrimas']
+  },
+  diario_maquinista: {
+    lore: '“Páginas manchadas de óleo que registram estações esquecidas. Mantém a postura e o fôlego do portador.”',
+    positioning: 'Âncora versátil de 2 slots para decks de Relíquia; combina Escudo constante com recuperação de Essência.',
+    synergies: ['Bússola Quebrada', 'Vitrola Imperial', 'Mala Diplomática']
+  },
+  sinete_condutor: {
+    lore: '“O carimbo pesado do Bilheteiro. Quando o oponente vacila abaixo de 40% de Essência, o golpe é impiedoso.”',
+    positioning: 'Finalizador de 2 slots: coloque ao lado de aceleradores ou com Sigilo do Eco para encerrar duelos longos.',
+    synergies: ['Relógio Parado', 'Candelabro Carmesim', 'Sigilo do Eco']
   }
 };
+
+const TAG_ART_TINTS = {
+  Tempo: 'rgba(246, 211, 101, 0.14)',
+  Chama: 'rgba(255, 123, 57, 0.16)',
+  Miasma: 'rgba(92, 224, 139, 0.14)',
+  Armadura: 'rgba(140, 200, 255, 0.14)',
+  Oculto: 'rgba(199, 125, 255, 0.16)',
+  Relíquia: 'rgba(245, 216, 140, 0.15)'
+};
+
+export function extractCardKeywords(def, sigilId = null) {
+  if (!def) return [];
+  const s = def.stats || {};
+  const kws = new Set();
+  if (s.shield) kws.add('Escudo');
+  if (s.burn || sigilId === 'brasa') kws.add('Chama');
+  if (s.poison) kws.add('Miasma');
+  if (s.hasteAdj || s.hasteAll || s.hasteAdjByTag || sigilId === 'pressa') kws.add('Pressa');
+  if (s.freezeDur || sigilId === 'geada') kws.add('Gelo');
+  if (s.multicastIfTagAdj || sigilId === 'eco') kws.add('Eco');
+  if (s.cleanseSelf) kws.add('Purificar');
+  if (s.executeBonusPct) kws.add('Execução');
+  if (s.selfDamage || s.selfBurn || s.selfFreezeAlly || sigilId === 'sobrecarga') kws.add('Custo');
+  if (hasSigilResonance(def, sigilId)) kws.add('Ressonância');
+  return Array.from(kws);
+}
 
 export function extractPrimaryBadges(def, tier, bonusPower = 0) {
   const s = def.stats;
@@ -164,6 +205,12 @@ export function extractPrimaryBadges(def, tier, bonusPower = 0) {
   }
   if (s.freezeDur) {
     badges.push({ icon: '❄', value: `${s.freezeDur[tier]}s`, label: 'Gelo', color: '#6fd6ff' });
+  }
+  if (s.cleanseSelf) {
+    badges.push({ icon: '✦', value: `${s.cleanseSelf[tier]}`, label: 'Purifica', color: '#72efdd' });
+  }
+  if (s.executeBonusPct) {
+    badges.push({ icon: '🩸', value: `+${Math.round(s.executeBonusPct[tier] * 100)}%`, label: 'Execução', color: '#ff4d6d' });
   }
   if (s.selfDamage) {
     badges.push({ icon: '🩸', value: `-${s.selfDamage[tier]}`, label: 'Custo', color: '#ff4d6d' });
@@ -792,6 +839,70 @@ export function drawRelicWoodcutArt(ctx, modelType, cx, cy, radius, accentColor 
       ctx.stroke();
       break;
     }
+    case 'ashtray': {
+      // Ornate silver ashtray with rising purifying wisp
+      ctx.beginPath();
+      ctx.ellipse(0, 14, 38, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 12, 26, 9, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // Rising clean smoke spirals
+      ctx.beginPath();
+      ctx.moveTo(-8, 6);
+      ctx.bezierCurveTo(-20, -14, 14, -22, -4, -44);
+      ctx.moveTo(10, 4);
+      ctx.bezierCurveTo(22, -12, -8, -24, 12, -42);
+      ctx.stroke();
+      break;
+    }
+    case 'logbook': {
+      // Open conductor route logbook with brass clasp & compass star
+      ctx.fillRect(-38, -26, 38, 56);
+      ctx.strokeRect(-38, -26, 38, 56);
+      ctx.fillRect(0, -26, 38, 56);
+      ctx.strokeRect(0, -26, 38, 56);
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 2;
+      for (let ly = -14; ly <= 18; ly += 10) {
+        ctx.beginPath();
+        ctx.moveTo(-30, ly);
+        ctx.lineTo(-8, ly);
+        ctx.moveTo(8, ly);
+        ctx.lineTo(30, ly);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(19, -8, 6, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+    case 'signet': {
+      // Heavy occult conductor signet stamp
+      ctx.beginPath();
+      ctx.moveTo(-10, -42);
+      ctx.lineTo(10, -42);
+      ctx.lineTo(14, -12);
+      ctx.lineTo(32, 16);
+      ctx.lineTo(-32, 16);
+      ctx.lineTo(-14, -12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillRect(-36, 16, 72, 14);
+      ctx.strokeRect(-36, 16, 72, 14);
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, -26, 7, 0, Math.PI * 2);
+      ctx.moveTo(-20, 36);
+      ctx.lineTo(20, 36);
+      ctx.stroke();
+      break;
+    }
     default: {
       ctx.beginPath();
       ctx.arc(0, 0, 32, 0, Math.PI * 2);
@@ -841,142 +952,186 @@ export function renderInscryptionCardCanvas(def, tier = 0, sigilId = null, optio
   canvas.height = h;
   const ctx = canvas.getContext('2d');
 
-  // 1. Aged Parchment Base with Vignette Ink Border
-  const parchGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, w * 0.1, w * 0.5, h * 0.5, w * 0.78);
-  parchGrad.addColorStop(0, '#e3cfa9');
-  parchGrad.addColorStop(0.68, '#c6ab7d');
-  parchGrad.addColorStop(1, '#7a5e3a');
+  // 1. Aged Parchment Base (darker & charred for cursed cards)
+  const parchGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, w * 0.08, w * 0.5, h * 0.5, w * 0.80);
+  if (def.cursed) {
+    parchGrad.addColorStop(0, '#5a3a45');
+    parchGrad.addColorStop(0.62, '#341e27');
+    parchGrad.addColorStop(1, '#180c12');
+  } else {
+    parchGrad.addColorStop(0, '#ead8b6');
+    parchGrad.addColorStop(0.65, '#c7ab7c');
+    parchGrad.addColorStop(1, '#6f5332');
+  }
   ctx.fillStyle = parchGrad;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle parchment grain lines
-  ctx.strokeStyle = 'rgba(60, 35, 18, 0.08)';
+  // Subtle parchment fibers & wear
+  ctx.strokeStyle = def.cursed ? 'rgba(255, 110, 140, 0.06)' : 'rgba(60, 35, 18, 0.08)';
   ctx.lineWidth = 1;
   for (let y = 12; y < h; y += 7) {
     ctx.beginPath();
     ctx.moveTo(0, y);
-    ctx.lineTo(w, y + ((y % 14) - 7) * 0.3);
+    ctx.lineTo(w, y + ((y % 14) - 7) * 0.35);
     ctx.stroke();
   }
 
-  // Dark Ink Outer Frame + Tier Metal Inner Trim
-  ctx.strokeStyle = '#1a0f0c';
+  // Dark Ink Outer Frame + Tier Metal Inner Trim + Ornate Corner Brackets
+  ctx.strokeStyle = '#140b09';
   ctx.lineWidth = 14;
   ctx.strokeRect(7, 7, w - 14, h - 14);
 
-  const tierBorders = ['#8c4f27', '#7b93ab', '#d49b27'];
+  const tierBorders = ['#9a582b', '#8fa8c2', '#e2ac38'];
   const tierBgBadges = ['#3d2010', '#23303d', '#473208'];
-  ctx.strokeStyle = def.cursed ? '#9d174d' : (tierBorders[tier] || tierBorders[0]);
+  const frameColor = def.cursed ? '#be185d' : (tierBorders[tier] || tierBorders[0]);
+  ctx.strokeStyle = frameColor;
   ctx.lineWidth = 4;
   ctx.strokeRect(18, 18, w - 36, h - 36);
 
-  // Corner Ink Rivets
-  const corners = [[26, 26], [w - 26, 26], [26, h - 26], [w - 26, h - 26]];
-  ctx.fillStyle = '#1a0f0c';
-  for (const [cx, cy] of corners) {
+  // Inner hairline frame
+  ctx.strokeStyle = 'rgba(26, 15, 12, 0.45)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(23, 23, w - 46, h - 46);
+
+  // Ornate Corner Brackets & Rivets
+  const corners = [[26, 26, 1, 1], [w - 26, 26, -1, 1], [26, h - 26, 1, -1], [w - 26, h - 26, -1, -1]];
+  for (const [cx, cy, sx, sy] of corners) {
+    ctx.strokeStyle = frameColor;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + sy * 14);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx + sx * 14, cy);
+    ctx.stroke();
+
+    ctx.fillStyle = '#1a0f0c';
     ctx.beginPath();
     ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = frameColor;
+    ctx.beginPath();
+    ctx.arc(cx - 1, cy - 1, 1.8, 0, Math.PI * 2);
     ctx.fill();
   }
 
   // 2. Top Header Banner (Card Name)
-  ctx.fillStyle = 'rgba(26, 15, 12, 0.13)';
-  ctx.fillRect(24, 24, w - 48, 56);
-  ctx.strokeStyle = '#2b1912';
+  ctx.fillStyle = def.cursed ? 'rgba(190, 24, 93, 0.18)' : 'rgba(26, 15, 12, 0.13)';
+  ctx.fillRect(26, 26, w - 52, 54);
+  ctx.strokeStyle = def.cursed ? '#9d174d' : '#2b1912';
   ctx.lineWidth = 2;
-  ctx.strokeRect(24, 24, w - 48, 56);
+  ctx.strokeRect(26, 26, w - 52, 54);
 
-  ctx.fillStyle = '#180d09';
-  ctx.font = 'bold 26px Georgia, "Cinzel", serif';
+  ctx.fillStyle = def.cursed ? '#ffe4e6' : '#180d09';
+  ctx.font = 'bold 25px Georgia, "Cinzel", serif';
   ctx.textAlign = 'center';
-  ctx.fillText(def.name.toUpperCase(), w * 0.5, 60, w - 70);
+  ctx.fillText(def.name.toUpperCase(), w * 0.5, 61, w - 72);
 
-  // 3. Sub-Header Meta Bar: Slot Pips (Left), Tag (Center), Cooldown (Right)
+  // 3. Sub-Header Meta Bar: Slot Pips (Left), Tier+Tag Pill (Center), Cooldown (Right)
   const slotPips = '▮'.repeat(def.size) + '▯'.repeat(Math.max(0, 3 - def.size));
   ctx.font = 'bold 17px monospace';
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#382015';
+  ctx.fillStyle = def.cursed ? '#fecdd3' : '#382015';
   ctx.fillText(`${slotPips} ${def.size}S`, 30, 104);
 
-  // Tier + Tag Pill in Center
   ctx.textAlign = 'center';
   ctx.fillStyle = def.cursed ? '#4c0519' : (tierBgBadges[tier] || tierBgBadges[0]);
-  ctx.fillRect(w * 0.5 - 86, 86, 172, 24);
+  ctx.fillRect(w * 0.5 - 88, 86, 176, 24);
+  ctx.strokeStyle = frameColor;
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(w * 0.5 - 88, 86, 176, 24);
   ctx.fillStyle = def.cursed ? '#fda4af' : '#f7e7c4';
-  ctx.font = 'bold 14px monospace';
+  ctx.font = 'bold 13px monospace';
   ctx.fillText(
     def.cursed ? `AMALDIÇOADA · ${def.tag.toUpperCase()}` : `${TIERS[tier].toUpperCase()} · ${def.tag.toUpperCase()}`,
     w * 0.5,
     103
   );
 
-  // Cooldown Stamp on Right
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#1f110d';
-  ctx.font = 'bold 19px monospace';
+  ctx.fillStyle = def.cursed ? '#fecdd3' : '#1f110d';
+  ctx.font = 'bold 18px monospace';
   ctx.fillText(`⏱${def.cooldown.toFixed(1)}s`, w - 30, 104);
 
-  // 4. Central Woodcut Illustration Frame (Inscryption style dark ink box)
+  // 4. Central Woodcut Illustration Frame with Tag Aura & Atmospheric Vignette
   const artX = 32;
   const artY = 118;
   const artW = w - 64;
-  const artH = 228;
+  const artH = 224;
 
-  ctx.fillStyle = '#140c0c';
+  ctx.fillStyle = '#120a0b';
   ctx.fillRect(artX, artY, artW, artH);
-  ctx.strokeStyle = '#2b1912';
+
+  const tagTint = TAG_ART_TINTS[def.tag] || 'rgba(212, 175, 99, 0.14)';
+  const artGlow = ctx.createRadialGradient(w * 0.5, artY + artH * 0.5, 12, w * 0.5, artY + artH * 0.5, artW * 0.55);
+  artGlow.addColorStop(0, tagTint);
+  artGlow.addColorStop(1, 'rgba(10, 6, 7, 0)');
+  ctx.fillStyle = artGlow;
+  ctx.fillRect(artX, artY, artW, artH);
+
+  ctx.strokeStyle = def.cursed ? '#831843' : '#2b1912';
   ctx.lineWidth = 3;
   ctx.strokeRect(artX, artY, artW, artH);
 
   drawRelicWoodcutArt(ctx, def.model, w * 0.5, artY + artH * 0.5, 86, def.accent);
 
-  // 5. Sigil Stamp Patch (Active Sigil glowing on right of artwork, or faint Latent Sigil watermark)
+  // 5. Sigil Stamp Patch + Resonance Halo
   const activeSig = sigilId ? SIGILS[sigilId] : null;
   const latentSig = SIGILS[def.defaultSigil];
+  const resonant = hasSigilResonance(def, sigilId);
 
   if (activeSig) {
     const sx = w - 74;
     const sy = artY + artH - 42;
+    if (resonant) {
+      ctx.save();
+      ctx.strokeStyle = '#f5d88c';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(sx, sy, 37, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.fillStyle = '#12090c';
     ctx.beginPath();
-    ctx.arc(sx, sy, 32, 0, Math.PI * 2);
+    ctx.arc(sx, sy, 31, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = activeSig.color;
     ctx.lineWidth = 3.5;
     ctx.stroke();
 
     ctx.fillStyle = activeSig.color;
-    ctx.font = '32px serif';
+    ctx.font = '30px serif';
     ctx.textAlign = 'center';
-    ctx.fillText(activeSig.glyph, sx, sy + 11);
+    ctx.fillText(activeSig.glyph, sx, sy + 10);
   } else if (latentSig) {
-    // Subtle sacrifice sigil watermark in top-left of art frame
-    ctx.fillStyle = 'rgba(235, 215, 180, 0.25)';
-    ctx.font = '20px serif';
+    ctx.fillStyle = 'rgba(235, 215, 180, 0.28)';
+    ctx.font = '19px serif';
     ctx.textAlign = 'left';
     ctx.fillText(latentSig.glyph, artX + 10, artY + 26);
   }
 
   // 6. Parchment Rules Box
-  const descY = artY + artH + 14;
-  ctx.fillStyle = 'rgba(34, 18, 12, 0.09)';
-  ctx.fillRect(30, descY, w - 60, 104);
-  ctx.strokeStyle = 'rgba(43, 25, 18, 0.45)';
+  const descY = artY + artH + 12;
+  ctx.fillStyle = def.cursed ? 'rgba(20, 8, 14, 0.45)' : 'rgba(34, 18, 12, 0.09)';
+  ctx.fillRect(30, descY, w - 60, 108);
+  ctx.strokeStyle = def.cursed ? 'rgba(244, 114, 182, 0.35)' : 'rgba(43, 25, 18, 0.45)';
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(30, descY, w - 60, 104);
+  ctx.strokeRect(30, descY, w - 60, 108);
 
-  ctx.fillStyle = '#1e100a';
-  ctx.font = 'bold 18px Georgia, serif';
+  ctx.fillStyle = def.cursed ? '#fde8ef' : '#1e100a';
+  ctx.font = 'bold 17px Georgia, serif';
   ctx.textAlign = 'center';
-  wrapCardText(ctx, def.describe(tier), w * 0.5, descY + 28, w - 82, 23, 3);
+  wrapCardText(ctx, def.describe(tier), w * 0.5, descY + 27, w - 80, 22, 3);
 
   if (activeSig) {
-    ctx.fillStyle = '#5e1914';
-    ctx.font = 'italic bold 15px Georgia, serif';
-    ctx.fillText(`${activeSig.glyph} ${activeSig.name}`, w * 0.5, descY + 95, w - 80);
+    ctx.fillStyle = def.cursed ? '#fda4af' : (resonant ? '#7c2d12' : '#5e1914');
+    ctx.font = 'italic bold 14px Georgia, serif';
+    const resLabel = resonant ? ' · ◈ Ressonância (+2 Poder)' : '';
+    ctx.fillText(`${activeSig.glyph} ${activeSig.name}${resLabel}`, w * 0.5, descY + 98, w - 76);
   }
 
-  // 7. Bottom Inscryption Corner Stat Seals (Attack / Shield / Burn / Poison / Speed)
+  // 7. Bottom Inscryption Corner Stat Seals + Center Risk/Bonus Indicator
   const badges = extractPrimaryBadges(def, tier, options.bonusPower || 0);
   const sealY = h - 46;
 
@@ -988,25 +1143,32 @@ export function renderInscryptionCardCanvas(def, tier = 0, sigilId = null, optio
     const rightB = badges[1];
     drawStatSeal(ctx, w - 74, sealY, rightB.icon, rightB.value, rightB.color);
   } else {
-    // Draw slot/cooldown seal on bottom right if single stat
     drawStatSeal(ctx, w - 74, sealY, '⏱', `${def.cooldown}s`, '#d4af63');
+  }
+
+  // Center micro-seal for Bonus Power or 3rd stat/cost
+  if (options.bonusPower > 0) {
+    drawStatSeal(ctx, w * 0.5, sealY, '✦', `+${options.bonusPower}`, '#ffe066', 76);
+  } else if (badges.length > 2) {
+    const thirdB = badges[2];
+    drawStatSeal(ctx, w * 0.5, sealY, thirdB.icon, thirdB.value, thirdB.color, 84);
   }
 
   return canvas;
 }
 
-function drawStatSeal(ctx, x, y, icon, val, accentHex) {
+function drawStatSeal(ctx, x, y, icon, val, accentHex, boxWidth = 92) {
   ctx.save();
   ctx.fillStyle = '#1b0f0d';
-  ctx.fillRect(x - 46, y - 22, 92, 38);
+  ctx.fillRect(x - boxWidth * 0.5, y - 22, boxWidth, 38);
   ctx.strokeStyle = accentHex;
   ctx.lineWidth = 2.5;
-  ctx.strokeRect(x - 46, y - 22, 92, 38);
+  ctx.strokeRect(x - boxWidth * 0.5, y - 22, boxWidth, 38);
 
   ctx.fillStyle = accentHex;
-  ctx.font = 'bold 22px monospace';
+  ctx.font = boxWidth < 90 ? 'bold 18px monospace' : 'bold 21px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(`${icon}${val}`, x, y + 5);
+  ctx.fillText(`${icon}${val}`, x, y + 5, boxWidth - 8);
   ctx.restore();
 }
 

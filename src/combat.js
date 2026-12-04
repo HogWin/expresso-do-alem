@@ -1,6 +1,6 @@
 // Real-time Auto-Battler Engine (The Bazaar Cooldown + Adjacency + Inscryption Sigils)
 
-import { RELICS, computeBoardSynergies } from './data.js';
+import { RELICS, computeBoardSynergies, hasSigilResonance } from './data.js';
 
 export class CombatEngine {
   constructor({ playerMaxHp, playerBoard, enemyDef, onEvent, modifier = null, playerBuff = null }) {
@@ -118,7 +118,7 @@ export class CombatEngine {
         size: def.size,
         cooldown: baseCooldown,
         progress: 0,
-        bonusPower: 0,
+        bonusPower: hasSigilResonance(def, sigil) ? 2 : 0,
         hasteTimer: 0,
         freezeTimer: 0,
         firstCastDone: false,
@@ -458,9 +458,13 @@ export class CombatEngine {
       isEcho
     });
 
-    // Direct Damage
+    // Direct Damage (with optional Execute bonus below 40% HP)
     if (s.damage) {
-      this.dealDamage(opponent, s.damage[t] + bonus, false, item.def.name, item);
+      let dmgAmt = s.damage[t] + bonus;
+      if (s.executeBonusPct && opponent.hp < opponent.maxHp * 0.4) {
+        dmgAmt = Math.round(dmgAmt * (1 + s.executeBonusPct[t]));
+      }
+      this.dealDamage(opponent, dmgAmt, false, item.def.name, item);
     }
 
     // Tag-Count Scaling Damage (e.g. Vitrola Imperial)
@@ -510,6 +514,18 @@ export class CombatEngine {
     // Heal / Drain
     if (s.heal) {
       this.healActor(actor, s.heal[t] + Math.floor(bonus * 0.5), item);
+    }
+
+    // Cleanse Self (Burn & Miasma)
+    if (s.cleanseSelf) {
+      const amt = s.cleanseSelf[t];
+      const burnCleared = Math.min(actor.burn, amt);
+      const poisonCleared = Math.min(actor.poison, amt);
+      actor.burn -= burnCleared;
+      actor.poison -= poisonCleared;
+      if (burnCleared + poisonCleared > 0) {
+        this.onEvent({ type: 'buff', side: actor.side, item, amount: burnCleared + poisonCleared });
+      }
     }
 
     // Haste Adjacents

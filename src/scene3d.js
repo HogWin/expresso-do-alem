@@ -758,9 +758,15 @@ export class CabinScene3D {
   }
 
   buildConductor() {
-    // Living Shadow / Vague Forgotten Memory ("O Bilheteiro") hovering dimly in the booth
+    // Living Shadow / 1920s Eldritch Conductor ("O Bilheteiro") matching exact player character height (eyes at Y = 2.22)
     this.conductor = new THREE.Group();
-    this.conductor.position.set(-0.38, 0.34, -2.78);
+    this.conductor.position.set(-0.42, 0.028, -2.84);
+    this.conductor.scale.setScalar(1.64);
+
+    // Subtle warm booth key light so the charcoal wool folds, brass buttons, watch chain & gaunt skull read cleanly
+    this.conductorBoothLight = new THREE.PointLight(0xffcb8c, 1.25, 6.2, 1.8);
+    this.conductorBoothLight.position.set(-0.25, 2.05, -1.45);
+    this.carriageGroup.add(this.conductorBoothLight);
     this.cosmicHaloOuter = null;
     this.cosmicHaloInner = null;
     this.cosmicSoulOrb = null;
@@ -901,8 +907,11 @@ export class CabinScene3D {
           mName.includes('DimEmber');
         const isPaleCorona = mName.includes('Eclipse_PaleCorona');
         const isClockRelic = mName.includes('ClockRelic');
+        const isFaceShadow = mName.includes('Abyssal_FaceShadow');
+        const isForearmSmoke = mName.includes('Forearm_GhostSmoke');
         const isShroud = isShroudMesh || mName.includes('ShadowShroud') || mName.includes('AshWisp');
-        const cacheKey = `${srcMat.uuid}_${isShroud ? 'shroud' : 'body'}`;
+        const variant = isShroud ? 'shroud' : isFaceShadow ? 'faceshadow' : isForearmSmoke ? 'forearmsmoke' : 'body';
+        const cacheKey = `${srcMat.uuid}_${variant}`;
 
         if (processedMats.has(cacheKey)) {
           return processedMats.get(cacheKey);
@@ -912,6 +921,9 @@ export class CabinScene3D {
         mat.userData = { ...(mat.userData || {}), shared: false };
 
         if (isEyeOrEmber) {
+          if (mName.includes('BoneEye')) {
+            mat.toneMapped = false;
+          }
           processedMats.set(cacheKey, mat);
           return mat;
         }
@@ -919,7 +931,24 @@ export class CabinScene3D {
         if (isPaleCorona) {
           mat.transparent = true;
           mat.depthWrite = false;
-          mat.opacity = 0.55;
+          processedMats.set(cacheKey, mat);
+          return mat;
+        }
+
+        if (isFaceShadow) {
+          mat.color.setHex(0x000000);
+          mat.roughness = 1.0;
+          mat.transparent = false;
+          mat.depthWrite = true;
+          processedMats.set(cacheKey, mat);
+          return mat;
+        }
+
+        if (isForearmSmoke) {
+          mat.transparent = true;
+          mat.depthWrite = false;
+          mat.opacity = 0.18;
+          mat.side = THREE.DoubleSide;
           processedMats.set(cacheKey, mat);
           return mat;
         }
@@ -932,17 +961,16 @@ export class CabinScene3D {
           return mat;
         }
 
-        mat.roughness = Math.max(mat.roughness ?? 0.86, 0.86);
         if (isShroud) {
           mat.transparent = true;
           mat.depthWrite = false;
           mat.side = THREE.DoubleSide;
         } else {
-          mat.transparent = true;
+          mat.transparent = false;
           mat.depthWrite = true;
         }
 
-        mat.customProgramCacheKey = () => (isShroud ? 'conductor_shroud_v2' : 'conductor_shadow_body_v2');
+        mat.customProgramCacheKey = () => (isShroud ? 'conductor_shroud_v4' : 'conductor_shadow_body_v4');
         mat.onBeforeCompile = (shader) => {
           shader.uniforms.uShadowTime = uniforms.uShadowTime;
           shader.vertexShader = shader.vertexShader
@@ -956,9 +984,9 @@ export class CabinScene3D {
               '#include <begin_vertex>',
               `#include <begin_vertex>
               vShadowLocalPos = position;
-              float lowerWaver = clamp((0.55 - transformed.y) / 1.35, 0.0, 1.0);
-              transformed.x += sin(transformed.y * 4.2 + uShadowTime * 1.25 + transformed.z * 3.0) * (0.004 + 0.038 * lowerWaver);
-              transformed.z += cos(transformed.y * 3.6 - uShadowTime * 1.05 + transformed.x * 3.0) * (0.004 + 0.030 * lowerWaver);`
+              float lowerWaver = clamp((-0.25 - transformed.y) / 0.75, 0.0, 1.0);
+              transformed.x += sin(transformed.y * 4.2 + uShadowTime * 1.25 + transformed.z * 3.0) * (0.001 + 0.018 * lowerWaver);
+              transformed.z += cos(transformed.y * 3.6 - uShadowTime * 1.05 + transformed.x * 3.0) * (0.001 + 0.014 * lowerWaver);`
             );
 
           if (isShroud) {
@@ -993,8 +1021,7 @@ export class CabinScene3D {
                 `#include <dithering_fragment>
                 float rimFade = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.1);
                 float memDrift = 0.92 + 0.08 * sin(vShadowLocalPos.y * 4.2 - uShadowTime * 1.1 + vShadowLocalPos.x * 2.8);
-                gl_FragColor.rgb *= (0.62 - rimFade * 0.22) * memDrift;
-                gl_FragColor.a *= clamp(0.97 - rimFade * 0.32, 0.50, 0.98);`
+                gl_FragColor.rgb = gl_FragColor.rgb * (0.96 - rimFade * 0.14) * memDrift + vec3(0.035, 0.025, 0.015) * rimFade;`
               );
           }
         };
@@ -1044,21 +1071,21 @@ export class CabinScene3D {
     const mistGroup = new THREE.Group();
     this.conductor.add(mistGroup);
 
-    // 22 Soft Shadow-Smoke Puffs blurring his lower coat & silhouette into living darkness
-    for (let i = 0; i < 22; i++) {
+    // 10 Subtle Shadow-Smoke Wisps strictly BEHIND his shoulders & lower hem (never obscuring his chest/buttons!)
+    for (let i = 0; i < 10; i++) {
       const mat = new THREE.SpriteMaterial({
         map: this._shadowPuffTex,
         transparent: true,
         depthWrite: false,
-        opacity: 0.42
+        opacity: 0.22
       });
       const sp = new THREE.Sprite(mat);
       sp.renderOrder = 3;
-      const lowerBias = i < 15;
-      const baseX = (Math.random() - 0.5) * (lowerBias ? 0.72 : 1.35);
-      const baseY = lowerBias ? -0.55 + Math.random() * 1.10 : 0.65 + Math.random() * 1.15;
-      const baseZ = (lowerBias ? 0.22 : 0.04) + (Math.random() - 0.5) * 0.36;
-      const scale = lowerBias ? 0.58 + Math.random() * 0.42 : 0.44 + Math.random() * 0.34;
+      const lowerBias = i < 6;
+      const baseX = (Math.random() - 0.5) * (lowerBias ? 0.55 : 0.90);
+      const baseY = lowerBias ? -0.65 + Math.random() * 0.45 : 0.45 + Math.random() * 0.70;
+      const baseZ = -0.24 + (Math.random() - 0.5) * 0.14;
+      const scale = lowerBias ? 0.42 + Math.random() * 0.25 : 0.34 + Math.random() * 0.22;
       sp.position.set(baseX, baseY, baseZ);
       sp.scale.set(scale, scale, 1);
       sp.userData = {
@@ -1067,8 +1094,8 @@ export class CabinScene3D {
         baseZ,
         baseScale: scale,
         phase: Math.random() * Math.PI * 2,
-        speed: 0.45 + Math.random() * 0.40,
-        maxAlpha: lowerBias ? 0.52 : 0.28
+        speed: 0.40 + Math.random() * 0.32,
+        maxAlpha: lowerBias ? 0.26 : 0.16
       };
       mistGroup.add(sp);
       this.conductorSmokeSprites.push(sp);
@@ -2001,9 +2028,9 @@ export class CabinScene3D {
       this.conductorShaderUniforms.uShadowTime.value = t;
     }
     if (this.conductor) {
-      this.conductor.position.y = 0.34 + Math.sin(t * 1.05) * 0.044;
-      this.conductor.position.z = -2.78 + dread * 0.46;
-      this.conductor.rotation.z = Math.sin(t * 0.72) * 0.014;
+      this.conductor.position.y = 0.028 + Math.sin(t * 1.05) * 0.005;
+      this.conductor.position.z = -2.84 + dread * 0.24;
+      this.conductor.rotation.z = Math.sin(t * 0.72) * 0.009;
     }
     const gearSpeedMul = 1.0 + dread * 2.6;
     if (this.cosmicHaloOuter) {
@@ -2017,7 +2044,7 @@ export class CabinScene3D {
     if (this.cosmicSoulOrb) {
       this.cosmicSoulOrb.rotation.y = Math.sin(t * 0.85) * 0.35;
       this.cosmicSoulOrb.rotation.z = Math.cos(t * 0.65) * 0.14;
-      this.cosmicSoulOrb.position.y = -0.12 + Math.sin(t * 1.6) * 0.014;
+      this.cosmicSoulOrb.position.y = 0.05 + Math.sin(t * 1.6) * 0.010;
     }
     for (let i = 0; i < this.conductorSmokeSprites.length; i++) {
       const sp = this.conductorSmokeSprites[i];
@@ -2082,17 +2109,17 @@ export class CabinScene3D {
         this.conductorSnapBoost = Math.max(0, this.conductorSnapBoost - dt);
       }
 
-      this.conductorHead.position.y = 2.02 + Math.sin(t * 1.6) * 0.018;
+      this.conductorHead.position.y = 1.335 + Math.sin(t * 1.6) * 0.010;
       if (this.exploring) {
-        const dxToPlayer = this.fpPos.x - (-0.38);
-        const dzToPlayer = this.fpPos.z - (-2.78 + dread * 0.46);
+        const dxToPlayer = this.fpPos.x - (-0.42);
+        const dzToPlayer = this.fpPos.z - (-2.84 + dread * 0.24);
         const targetYaw = Math.max(-0.88, Math.min(0.88, Math.atan2(dxToPlayer, Math.max(0.35, dzToPlayer))));
         this.conductorGazeYaw += (targetYaw - this.conductorGazeYaw) * Math.min(1, dt * 4.5);
-        this.conductorGazePitch += (0.06 - this.conductorGazePitch) * Math.min(1, dt * 4.5);
+        this.conductorGazePitch += (0.0 - this.conductorGazePitch) * Math.min(1, dt * 4.5);
       } else {
         const targetYaw = this.mouseNDC.x * 0.22;
         const nodOffset = this.conductorNod > 0 ? Math.sin(this.conductorNod * Math.PI * 2) * 0.14 : 0;
-        const targetPitch = 0.06 - this.mouseNDC.y * 0.09 + nodOffset;
+        const targetPitch = 0.0 - this.mouseNDC.y * 0.09 + nodOffset;
         const trackRate = this.conductorSnapBoost > 0 ? 18.0 : 2.3;
         this.conductorGazeYaw += (targetYaw - this.conductorGazeYaw) * Math.min(1, dt * trackRate);
         this.conductorGazePitch += (targetPitch - this.conductorGazePitch) * Math.min(1, dt * trackRate);
@@ -2106,23 +2133,23 @@ export class CabinScene3D {
         this.conductorPunchAnim = Math.max(0, this.conductorPunchAnim - dt * 2.2);
         const p = Math.sin(this.conductorPunchAnim * Math.PI);
         // Levitate puncher across the booth & mahogany table toward the player's Soul Ticket on the right
-        this.rightHand.position.set(-0.62 + p * 4.57, 0.44 - p * 0.68, 0.72 + p * 2.92);
+        this.rightHand.position.set(-0.32 + p * 2.75, 0.30 - p * 0.26, 0.58 + p * 1.68);
         this.rightHand.rotation.set(p * 0.28, -p * 0.45, 0);
       } else {
         this.rightHand.position.set(
-          -0.62 + Math.cos(t * 1.6) * 0.016,
-          0.44 + Math.sin(t * 2.1 + 0.6) * 0.028,
-          0.72 + dread * 0.10
+          -0.32 + Math.cos(t * 1.6) * 0.010,
+          0.30 + Math.sin(t * 2.1 + 0.6) * 0.014,
+          0.58 + dread * 0.06
         );
-        this.rightHand.rotation.set(Math.sin(t * 1.5) * 0.03, 0, 0);
+        this.rightHand.rotation.set(Math.sin(t * 1.5) * 0.025, 0, 0);
       }
     }
 
     if (this.leftHand) {
-      this.leftHand.position.x = 0.62 + Math.sin(t * 1.4 + 1.2) * 0.016;
-      this.leftHand.position.y = 0.48 + Math.sin(t * 1.9 + 2.1) * 0.030;
-      this.leftHand.position.z = 0.70 + dread * 0.12;
-      this.leftHand.rotation.x = Math.sin(t * 2.1) * 0.05;
+      this.leftHand.position.x = 0.44 + Math.sin(t * 1.4 + 1.2) * 0.005;
+      this.leftHand.position.y = 0.025 + Math.sin(t * 1.9 + 2.1) * 0.003;
+      this.leftHand.position.z = 0.53 + dread * 0.04;
+      this.leftHand.rotation.x = Math.sin(t * 2.1) * 0.020;
     }
 
     // 4. 2D Card Hover Lift, Tilt & Combat Hop Animations

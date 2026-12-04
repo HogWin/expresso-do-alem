@@ -600,6 +600,63 @@ export const RELICS = {
       return `Causa ${s.damage[t]} de Dano e dá ${s.hasteAll[t]}s Pressa global. Custo: perde ${s.selfDamage[t]} de Essência.`;
     }
   },
+  cinzeiro_prata: {
+    id: 'cinzeiro_prata',
+    name: 'Cinzeiro de Prata',
+    size: 1,
+    tag: 'Miasma',
+    cooldown: 3.4,
+    cost: 4,
+    model: 'ashtray',
+    accent: '#5ce08b',
+    defaultSigil: 'dreno',
+    stats: {
+      cleanseSelf: [2, 3, 5],
+      poison: [4, 7, 11]
+    },
+    describe(t) {
+      const s = this.stats;
+      return `Purifica ${s.cleanseSelf[t]} de Chama/Miasma em si e aplica +${s.poison[t]} de Miasma no oponente.`;
+    }
+  },
+  diario_maquinista: {
+    id: 'diario_maquinista',
+    name: 'Diário de Bordo',
+    size: 2,
+    tag: 'Relíquia',
+    cooldown: 3.8,
+    cost: 6,
+    model: 'logbook',
+    accent: '#f5d88c',
+    defaultSigil: 'bastiao',
+    stats: {
+      shield: [12, 22, 36],
+      heal: [6, 11, 18]
+    },
+    describe(t) {
+      const s = this.stats;
+      return `Ganha ${s.shield[t]} de Escudo e restaura ${s.heal[t]} de Essência com memórias da rota.`;
+    }
+  },
+  sinete_condutor: {
+    id: 'sinete_condutor',
+    name: 'Sinete do Condutor',
+    size: 2,
+    tag: 'Oculto',
+    cooldown: 4.2,
+    cost: 7,
+    model: 'signet',
+    accent: '#c77dff',
+    defaultSigil: 'eco',
+    stats: {
+      damage: [14, 24, 38],
+      executeBonusPct: [0.5, 0.75, 1.0]
+    },
+    describe(t) {
+      const s = this.stats;
+      return `Causa ${s.damage[t]} de Dano. Execução: +${Math.round(s.executeBonusPct[t] * 100)}% de dano se o oponente estiver abaixo de 40% de Essência.`;
+    }
+  },
 
   // === CARTAS AMALDIÇOADAS (1-SLOT · NÃO VENDÍVEIS · SACRIFICÁVEIS NO ALTAR) ===
   bilhete_rasgado: {
@@ -668,6 +725,70 @@ export const RELICS = {
 export const RELIC_LIST = Object.values(RELICS);
 export const SHOP_RELIC_LIST = RELIC_LIST.filter((r) => !r.cursed && !r.excludeFromShop);
 export const CURSED_RELIC_IDS = ['bilhete_rasgado', 'corrente_enferrujada', 'ampulheta_vazia'];
+
+export const TAG_SIGIL_AFFINITY = {
+  Tempo: ['pressa', 'geada', 'sifao'],
+  Chama: ['brasa', 'sobrecarga'],
+  Miasma: ['dreno', 'brasa'],
+  Armadura: ['bastiao', 'espelho'],
+  Oculto: ['eco', 'sobrecarga', 'sifao'],
+  Relíquia: ['eco', 'pressa', 'dreno']
+};
+
+export function hasSigilResonance(defOrId, sigilId) {
+  if (!sigilId || !SIGILS[sigilId]) return false;
+  const def = typeof defOrId === 'string' ? RELICS[defOrId] : defOrId;
+  if (!def) return false;
+  if (sigilId === def.defaultSigil) return true;
+  const aff = TAG_SIGIL_AFFINITY[def.tag];
+  return Array.isArray(aff) ? aff.includes(sigilId) : false;
+}
+
+export const KEYWORD_GLOSSARY = {
+  Escudo: { icon: '🛡', color: '#8cc8ff', desc: 'Absorve dano direto antes da Essência. Não bloqueia Miasma.' },
+  Chama: { icon: '🔥', color: '#ff8833', desc: 'Causa dano por segundo e decai 1 acúmulo a cada pulso.' },
+  Miasma: { icon: '☠', color: '#5ce08b', desc: 'Veneno persistente que ignora Escudo e não decai sozinho.' },
+  Pressa: { icon: '⚡', color: '#ffe066', desc: 'Acelera a recarga da relíquia em 2x enquanto ativa.' },
+  Gelo: { icon: '❄', color: '#6fd6ff', desc: 'Congela uma peça inimiga, pausando recarga e ecos.' },
+  Eco: { icon: '👁', color: '#d8b4fe', desc: 'Dispara a relíquia uma vez adicional (Multicast).' },
+  Purificar: { icon: '✦', color: '#72efdd', desc: 'Remove acúmulos de Chama e Miasma do próprio portador.' },
+  Execução: { icon: '🩸', color: '#ff4d6d', desc: 'Dano amplificado quando o oponente está abaixo de 40% de Essência.' },
+  Ressonância: { icon: '◈', color: '#f5d88c', desc: 'Sigilo em afinidade com a carta concede +2 Poder inicial no duelo.' },
+  Custo: { icon: '⚠', color: '#ff6b8b', desc: 'Exige tributo de Essência ou auto-efeito negativo ao ativar.' }
+};
+
+export const CARD_STORY_META = {
+  relogio_bolso: { origin: 'Vagão 2 · Cabine do Relojoeiro', whisper: '“Às 23h59 o aço rangeu, mas meu bolso ainda guarda o último segundo.”' },
+  isqueiro_latao: { origin: 'Vagão 3 · Vagão-Restaurante', whisper: '“Acendeu o último charuto antes da fumaça tomar o salão.”' },
+  frasco_lagrimas: { origin: 'Vagão 1 · Primeira Classe', whisper: '“A Dama do Véu chorou até o cristal escurecer por dentro.”' },
+  chave_quarto13: { origin: 'Corredor · Porta Inexistente', whisper: '“Nenhuma planta do trem lista a cabine 13 — e ainda assim ela abre.”' },
+  apito_condutor: { origin: 'Plataforma · Estação Central', whisper: '“Um sopro basta para lembrar aos mortos quem comanda o horário.”' },
+  campainha_hotel: { origin: 'Estação · Balcão de Embarque', whisper: '“Toca duas vezes para hóspedes que perderam o último trem.”' },
+  bilhete_dourado: { origin: 'Vagão 1 · Suíte Imperial', whisper: '“Assinado com tinta dourada em 1924. Nunca foi picotado.”' },
+  gramofone: { origin: 'Vagão 4 · Salão de Música', whisper: '“A agulha risca o disco mesmo quando ninguém dá corda.”' },
+  lanterna_neblina: { origin: 'Vagão 3 · Passadiço Externo', whisper: '“Ilumina rostos na janela onde só há escuridão.”' },
+  mala_diplomatica: { origin: 'Vagão 1 · Bagageiro Lacrado', whisper: '“Documentos selados a chumbo de um tratado que nunca ocorreu.”' },
+  picotador_almas: { origin: 'Vagão 5 · Cabine do Bilheteiro', whisper: '“Cada furo no papel arranca uma lembrança de quem viaja.”' },
+  candelabro_veludo: { origin: 'Vagão 3 · Mesa do Barão', whisper: '“Três chamas que aquecem apenas os artefatos ao redor.”' },
+  espelho_trincado: { origin: 'Vagão 4 · Camarim da Prima-Dona', whisper: '“O reflexo pisca meio segundo depois de você.”' },
+  bau_acorrentado: { origin: 'Vagão 1 · Cofre do Corredor', whisper: '“Algo pesado bate por dentro toda vez que o trem freia.”' },
+  relogio_carrilhao: { origin: 'Vagão 2 · Torre de Pêndulos', whisper: '“Quando bate a meia-noite, todas as engrenagens obedem.”' },
+  orgao_tubos: { origin: 'Vagão 4 · Palco Espectral', whisper: '“Respira cinzas e devolve acordes que sufocam a plateia.”' },
+  locomotiva_miniatura: { origin: 'Vagão 5 · Antecâmara da Caldeira', whisper: '“Corre em trilhos invisíveis, mais rápida a cada volta.”' },
+  urna_obsidiana: { origin: 'Vagão 5 · Altar do Picotador', whisper: '“Cinzas de passageiros que ficaram sem marcas no bilhete.”' },
+  bussola_quebrada: { origin: 'Vagão 2 · Mesa de Navegação', whisper: '“Não aponta para o norte — aponta para lembranças antigas.”' },
+  caixinha_musica: { origin: 'Vagão 4 · Camarim Silencioso', whisper: '“A bailarina gira enquanto houver quem se lembre da melodia.”' },
+  vitrola_imperial: { origin: 'Vagão 4 · Salão Principal', whisper: '“Sua corneta amplifica qualquer relíquia que ainda ressoe.”' },
+  lamina_latao: { origin: 'Vagão 1 · Escrivaninha Fechada', whisper: '“Corta lacres e almas com a mesma frieza.”' },
+  caldeira_instavel: { origin: 'Vagão 3 · Fornalha de 1924', whisper: '“A pressão nunca baixou desde a noite do incêndio.”' },
+  pacto_maquinista: { origin: 'Vagão 5 · Sala de Máquinas', whisper: '“Assinado em fuligem: velocidade absoluta em troca de vida.”' },
+  cinzeiro_prata: { origin: 'Vagão 1 · Fumódromo de Veludo', whisper: '“Absorve cinzas e vapores tóxicos antes que tomem o corpo.”' },
+  diario_maquinista: { origin: 'Vagão 2 · Diário de Rota 1924', whisper: '“Cada página registra uma estação que não está nos mapas.”' },
+  sinete_condutor: { origin: 'Vagão 5 · Escrivaninha do Bilheteiro', whisper: '“O selo final cai sobre quem já está à beira do abismo.”' },
+  bilhete_rasgado: { origin: 'Maldição · Furo Incompleto', whisper: '“Metade do passe ficou na plataforma. Só o Altar o aceita.”' },
+  corrente_enferrujada: { origin: 'Maldição · Engate Queimado', whisper: '“Prende o portador às brasas de 1924.”' },
+  ampulheta_vazia: { origin: 'Maldição · Areia Perdida', whisper: '“Congela quem tenta medir o tempo no Expresso.”' }
+};
 
 /**
  * Computes active archetype synergies from distinct relic IDs placed on a board.

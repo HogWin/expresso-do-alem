@@ -9,6 +9,8 @@ import {
   SIGILS,
   TIERS,
   PASSENGERS,
+  CARD_STORY_META,
+  hasSigilResonance,
   buildBossEncounter,
   createRelicInstance,
   syncUidCounter,
@@ -1234,6 +1236,12 @@ class ExpressoGame {
         `✦ FUSÃO: ${RELICS[primaryInst.id].name} → ${TIERS[primaryInst.tier]}!`,
         '#ffe58f'
       );
+      if (primaryInst.tier === 2) {
+        const story = CARD_STORY_META[primaryInst.id];
+        if (story) {
+          this.say(`${story.whisper} (${story.origin})`);
+        }
+      }
 
       // Check cascade merge (e.g. Bronze+Bronze -> Prata, and player already owns another Prata -> Ouro!)
       const nextDup = this.findDuplicateRelic(primaryInst.id, primaryInst.tier, primaryInst.uid);
@@ -1330,6 +1338,10 @@ class ExpressoGame {
     if (freeSlot !== -1) {
       this.placeOnBoard(newInst, freeSlot);
       this.audio.playPlace(size);
+      const story = CARD_STORY_META[newInst.id];
+      if (story && this.state.phase !== 'combat' && this.state.phase !== 'title') {
+        this.say(`${RELICS[newInst.id].name}: ${story.whisper}`);
+      }
       this.refreshAllViews();
       if (onDone) onDone(newInst);
       return true;
@@ -2257,7 +2269,14 @@ class ExpressoGame {
     this.state.altarSacrificeUid = null;
     this.audio.playTicketPunch();
     this.scene3d.triggerConductorPunch();
-    this.spawnCenterBanner(`${sig.glyph} ${sig.name} gravado em ${hDef.name}!`, sig.color);
+    const resonant = hasSigilResonance(hDef, sigKey);
+    if (resonant) {
+      this.spawnCenterBanner(`◈ RESSONÂNCIA: ${sig.glyph} ${sig.name} em ${hDef.name} (+2 Poder)!`, '#f5d88c');
+      const story = CARD_STORY_META[hDef.id];
+      if (story) this.say(`“O sigilo ressoa com a memória da peça...” ${story.whisper}`);
+    } else {
+      this.spawnCenterBanner(`${sig.glyph} ${sig.name} gravado em ${hDef.name}!`, sig.color);
+    }
     this.openWagonMap();
   }
 
