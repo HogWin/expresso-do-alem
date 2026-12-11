@@ -1,6 +1,6 @@
 // Procedural Enemy Board Generator (Common Duels & Archetype Elites)
 
-import { RELICS, SHOP_RELIC_LIST, BOARD_SLOTS, getRelicWeight } from './data.js';
+import { RELICS, SHOP_RELIC_LIST, BOARD_SLOTS, getRelicWeight, getRelicRarity } from './data.js';
 
 const COMMON_NAMES = [
   'Passageiro Sem Bagagem',
@@ -87,8 +87,16 @@ export function generateEnemyEncounter(wagon, isElite = false, rng = Math.random
 
   const maxPieceWeight = safeWagon === 1 && !isElite ? 2 : 3;
 
-  // Build candidate pool (never include cursed cards in enemy decks)
-  const allAllowed = SHOP_RELIC_LIST.filter((r) => getRelicWeight(r) <= maxPieceWeight);
+  // Build candidate pool (never include cursed cards; scale rarity curve by wagon)
+  const allowUnique = isElite ? safeWagon >= 2 : safeWagon >= 3;
+  const allowRare = isElite ? true : safeWagon >= 2;
+  const allAllowed = SHOP_RELIC_LIST.filter((r) => {
+    if (getRelicWeight(r) > maxPieceWeight) return false;
+    const rar = getRelicRarity(r);
+    if (rar === 'unique' && !allowUnique) return false;
+    if (rar === 'rare' && !allowRare) return false;
+    return true;
+  });
   const themedPool = archetype
     ? allAllowed.filter((r) => r.tag === archetype)
     : allAllowed;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CombatEngine } from '../src/combat.js';
+import { CombatEngine, MIN_COOLDOWN } from '../src/combat.js';
 import { buildBossEncounter } from '../src/data.js';
 
 describe('CombatEngine — Core Rules, Edge Cases, Bosses & Synergies', () => {
@@ -181,6 +181,104 @@ describe('CombatEngine — Core Rules, Edge Cases, Bosses & Synergies', () => {
     const lamina = c.player.items[0];
     c.triggerItemEffect(c.player, c.enemy, lamina, false);
     expect(c.player.hp).toBe(0);
+  });
+
+  it('triggers edgeBonus only on edge slots (0 or BOARD_SLOTS - 1)', () => {
+    const c = new CombatEngine({
+      playerMaxHp: 100,
+      playerBoard: [
+        { slot: 0, id: 'lamina_latao', tier: 0 }, // edge: 15 + 5 = 20
+        { slot: 2, id: 'lamina_latao', tier: 0 }, // middle: 15
+        { slot: 4, id: 'lamina_latao', tier: 0 }  // edge: 15 + 5 = 20
+      ],
+      enemyDef: { name: 'Dummy', hp: 200, board: [{ slot: 0, id: 'relogio_bolso', tier: 0 }] }
+    });
+
+    const [leftEdge, mid, rightEdge] = c.player.items;
+    c.triggerItemEffect(c.player, c.enemy, leftEdge, false);
+    expect(c.enemy.hp).toBe(180);
+
+    c.triggerItemEffect(c.player, c.enemy, mid, false);
+    expect(c.enemy.hp).toBe(165);
+
+    c.triggerItemEffect(c.player, c.enemy, rightEdge, false);
+    expect(c.enemy.hp).toBe(145);
+  });
+
+  it('triggers centerBonus only when surrounded on both left and right', () => {
+    const cSurrounded = new CombatEngine({
+      playerMaxHp: 100,
+      playerBoard: [
+        { slot: 1, id: 'relogio_bolso', tier: 0 },
+        { slot: 2, id: 'diario_maquinista', tier: 0 }, // center: +12+6 shield = 18, +6+4 heal = 10
+        { slot: 3, id: 'isqueiro_latao', tier: 0 }
+      ],
+      enemyDef: { name: 'Dummy', hp: 100, board: [{ slot: 0, id: 'relogio_bolso', tier: 0 }] }
+    });
+    cSurrounded.player.hp = 50;
+    cSurrounded.triggerItemEffect(cSurrounded.player, cSurrounded.enemy, cSurrounded.player.items[1], false);
+    expect(cSurrounded.player.shield).toBe(18);
+    expect(cSurrounded.player.hp).toBe(60);
+
+    const cAlone = new CombatEngine({
+      playerMaxHp: 100,
+      playerBoard: [
+        { slot: 1, id: 'relogio_bolso', tier: 0 },
+        { slot: 2, id: 'diario_maquinista', tier: 0 } // no right neighbor: base +12 shield, +6 heal
+      ],
+      enemyDef: { name: 'Dummy', hp: 100, board: [{ slot: 0, id: 'relogio_bolso', tier: 0 }] }
+    });
+    cAlone.player.hp = 50;
+    cAlone.triggerItemEffect(cAlone.player, cAlone.enemy, cAlone.player.items[1], false);
+    expect(cAlone.player.shield).toBe(12);
+    expect(cAlone.player.hp).toBe(56);
+  });
+
+  it('triggers burnDetonate, shieldConvert, and notchScaling with missingNotches', () => {
+    const c = new CombatEngine({
+      playerMaxHp: 200,
+      missingNotches: 2,
+      playerBoard: [
+        { slot: 0, id: 'caldeira_instavel', tier: 0 },
+        { slot: 1, id: 'bau_acorrentado', tier: 0 },
+        { slot: 2, id: 'pacto_maquinista', tier: 0 }
+      ],
+      enemyDef: { name: 'Dummy', hp: 300, board: [{ slot: 0, id: 'relogio_bolso', tier: 0 }] }
+    });
+
+    const [caldeira, bau, pacto] = c.player.items;
+
+    // Burn Detonate: target at 4 burn + 10 applied = 14 >= 12 -> round(14 * 1.2) = 17 dmg & consumes 7 burn
+    c.enemy.burn = 4;
+    c.triggerItemEffect(c.player, c.enemy, caldeira, false);
+    expect(c.enemy.hp).toBe(300 - 17);
+    expect(c.enemy.burn).toBe(7);
+
+    // Shield Convert: player starts with 20 shield + 32 from bau = 52 >= 45 -> heals round(52 * 0.22) = 11
+    c.player.hp = 100;
+    c.player.shield = 20;
+    c.triggerItemEffect(c.player, c.enemy, bau, false);
+    expect(c.player.shield).toBe(52);
+    expect(c.player.hp).toBe(111);
+
+    // Notch Scaling: 2 missingNotches * 6 = +12 bonus power on pacto (48 + 12 = 60 dmg)
+    const hpBeforePacto = c.enemy.hp;
+    c.triggerItemEffect(c.player, c.enemy, pacto, false);
+    expect(c.enemy.hp).toBe(hpBeforePacto - 60);
+  });
+
+  it('enforces global MIN_COOLDOWN (>= 0.9s) floor under sobrecarga + repeated accelPct', () => {
+    const c = new CombatEngine({
+      playerMaxHp: 200,
+      playerBoard: [{ slot: 0, id: 'locomotiva_miniatura', tier: 0, sigil: 'sobrecarga' }],
+      enemyDef: { name: 'Dummy', hp: 5000, board: [{ slot: 0, id: 'relogio_bolso', tier: 0 }] }
+    });
+    const loco = c.player.items[0];
+    for (let i = 0; i < 30; i++) {
+      c.triggerItemEffect(c.player, c.enemy, loco, false);
+    }
+    expect(loco.cooldown).toBeGreaterThanOrEqual(MIN_COOLDOWN);
+    expect(loco.cooldown).toBeCloseTo(0.9, 2);
   });
 });
 

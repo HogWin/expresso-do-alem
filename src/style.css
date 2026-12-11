@@ -221,10 +221,10 @@ html, body {
 
 .vital-card {
   flex: 1;
-  background: rgba(15, 9, 10, 0.86);
-  border: 1px solid var(--brass-dim);
-  padding: 8px 12px;
-  box-shadow: 0 6px 20px rgba(0,0,0,0.55);
+  background: url('/ui/stash_tray.webp') center / 100% 100% no-repeat;
+  border: none;
+  padding: 13px 20px 12px;
+  filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.82));
 }
 
 .vital-header {
@@ -283,11 +283,12 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   pointer-events: auto;
-  background: rgba(16, 10, 11, 0.9);
-  border: 1px solid var(--brass);
-  padding: 6px 12px;
+  background: url('/ui/pill_tag.webp') center / 100% 100% no-repeat;
+  border: none;
+  padding: 10px 18px;
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.82));
 }
 
 #combat-timer {
@@ -706,12 +707,27 @@ body.cabin-camera #encounter-panel {
 #relic-tooltip {
   position: fixed;
   z-index: 25;
-  width: 290px;
+  width: 310px;
   pointer-events: none;
-  background: rgba(14, 8, 10, 0.97);
-  border: 1px solid var(--brass);
-  box-shadow: 0 12px 32px rgba(0,0,0,0.85);
-  padding: 12px 14px;
+  background: url('/ui/choice_plaque.webp') center / 100% 100% no-repeat;
+  border: none;
+  box-shadow: none;
+  filter: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.92));
+  padding: 19px 21px 17px;
+}
+
+#relic-tooltip::before {
+  content: '';
+  position: absolute;
+  inset: 10px 11px;
+  background: linear-gradient(180deg, rgba(14, 6, 8, 0.68), rgba(9, 4, 6, 0.82));
+  pointer-events: none;
+  z-index: 0;
+}
+
+#relic-tooltip > * {
+  position: relative;
+  z-index: 1;
 }
 
 .tt-header {
@@ -776,13 +792,20 @@ body.cabin-camera #encounter-panel {
 
 .modal-card {
   position: relative;
-  max-width: 720px;
+  max-width: 820px;
   width: 100%;
-  background: linear-gradient(180deg, #1b0f11 0%, #0f080a 100%);
-  border: 1px solid var(--brass);
-  padding: 32px 34px;
+  background: url('/ui/encounter_frame.webp') center / 100% 100% no-repeat;
+  border: none;
+  padding: 50px 68px 44px;
   text-align: center;
-  box-shadow: 0 24px 70px rgba(0,0,0,0.9);
+  box-shadow: none;
+  filter: drop-shadow(0 26px 64px rgba(0, 0, 0, 0.95));
+}
+
+.modal-card .deco-corner,
+.inspector-modal .deco-corner,
+.godmode-modal .deco-corner {
+  display: none;
 }
 
 .deco-corner {
@@ -829,9 +852,25 @@ body.cabin-camera #encounter-panel {
 }
 
 .rule-box {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(212, 175, 99, 0.28);
-  padding: 12px 14px;
+  position: relative;
+  background: url('/ui/choice_plaque.webp') center / 100% 100% no-repeat;
+  border: none;
+  padding: 17px 18px 15px;
+  filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.7));
+}
+
+.rule-box::before {
+  content: '';
+  position: absolute;
+  inset: 9px 10px;
+  background: linear-gradient(180deg, rgba(16, 7, 9, 0.56), rgba(10, 4, 6, 0.74));
+  pointer-events: none;
+  z-index: 0;
+}
+
+.rule-box > * {
+  position: relative;
+  z-index: 1;
 }
 
 .rule-box h3 {
@@ -985,34 +1024,41 @@ body.cabin-camera #encounter-panel {
 
 .inspector-modal {
   position: relative;
-  max-width: 920px;
+  max-width: 980px;
   width: 96%;
-  max-height: 90vh;
+  max-height: 92vh;
   overflow-y: auto;
-  background: linear-gradient(180deg, #1b1011 0%, #0d0709 100%);
-  border: 1px solid var(--brass);
-  padding: 24px 28px;
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.94);
+  background: url('/ui/encounter_frame.webp') center / 100% 100% no-repeat;
+  border: none;
+  padding: 48px 66px 40px;
+  box-shadow: none;
+  filter: drop-shadow(0 28px 72px rgba(0, 0, 0, 0.96));
 }
 
 .inspector-close-btn {
   position: absolute;
-  top: 14px;
-  right: 16px;
+  top: 34px;
+  right: 58px;
   cursor: pointer;
+  white-space: nowrap;
   font-family: 'Cinzel', serif;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  padding: 6px 12px;
-  background: rgba(34, 16, 18, 0.92);
+  letter-spacing: 0.08em;
+  padding: 7px 16px;
+  background: url('/ui/pill_btn.webp') center / 100% 100% no-repeat;
   color: var(--brass-bright);
-  border: 1px solid var(--brass-dim);
+  border: none;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.8));
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
   z-index: 2;
+  transition: transform 0.15s ease, filter 0.15s ease;
 }
 
 .inspector-close-btn:hover {
-  border-color: var(--brass-bright);
-  background: rgba(58, 22, 26, 0.95);
+  color: #fff6d6;
+  transform: scale(1.04);
+  filter: drop-shadow(0 5px 12px rgba(245, 212, 130, 0.45)) brightness(1.16);
 }
 
 .inspector-layout {
@@ -1369,30 +1415,30 @@ body.exploring-mode #btn-explore {
   color: #e8b878;
 }
 
-/* === PROCEDURAL WAGON MAP (AGED-PAPER ART DECO ITINERARY) === */
+/* === PROCEDURAL WAGON MAP (3D BLENDER BRASS FRAME + AGED-PAPER ITINERARY) === */
 #map-panel {
   position: fixed;
-  top: 90px;
+  top: 78px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(880px, 94vw);
+  width: min(930px, 94vw);
   z-index: 16;
-  padding: 16px 22px 14px;
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(242, 224, 184, 0.96) 0%, rgba(214, 186, 134, 0.95) 65%, rgba(182, 148, 98, 0.96) 100%);
-  border: 2px solid #8a642c;
-  box-shadow:
-    0 18px 46px rgba(0, 0, 0, 0.85),
-    inset 0 0 0 3px rgba(68, 42, 18, 0.25),
-    inset 0 0 38px rgba(74, 44, 14, 0.35);
-  color: #2b1a10;
+  padding: 46px 66px 38px;
+  background: url('/ui/encounter_frame.webp') center / 100% 100% no-repeat;
+  border: none;
+  box-shadow: none;
+  filter: drop-shadow(0 22px 48px rgba(0, 0, 0, 0.92));
+  color: var(--cream);
   transition: transform 0.22s ease, opacity 0.22s ease;
 }
 
 #map-panel.minimized {
   width: auto;
-  min-width: 340px;
-  padding: 10px 16px;
+  min-width: 380px;
+  padding: 15px 46px;
+  background:
+    linear-gradient(180deg, rgba(16, 7, 9, 0.45), rgba(10, 5, 7, 0.65)),
+    url('/ui/dialogue_plaque.webp') center / 100% 100% no-repeat;
 }
 
 #map-panel.minimized #map-body,
@@ -1403,50 +1449,44 @@ body.exploring-mode #btn-explore {
 }
 
 body.cabin-camera #map-panel {
-  top: 78px;
+  top: 70px;
 }
 
 .map-eyebrow {
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.68rem;
   letter-spacing: 0.16em;
-  color: #6b461f;
+  color: var(--brass);
   margin-bottom: 2px;
 }
 
 .map-header h2 {
   font-family: 'Cinzel', serif;
-  font-size: 1.32rem;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  color: #2b160b;
+  font-size: 1.24rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--brass-bright);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
   margin: 0;
 }
 
 #map-subtitle {
   margin: 4px 0 10px;
   font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 1.04rem;
-  font-weight: 600;
-  color: #4a2e1a;
-}
-
-#map-panel .icon-btn {
-  background: rgba(43, 24, 13, 0.88);
-  border-color: #b88a42;
-  color: #f8e4b8;
-}
-
-#map-panel .icon-btn:hover {
-  background: rgba(66, 36, 18, 0.96);
+  font-size: 1.0rem;
+  font-style: italic;
+  color: #e2d2b8;
 }
 
 .itinerary-canvas-wrap {
   width: 100%;
-  background: rgba(255, 246, 224, 0.42);
-  border: 1px solid rgba(92, 58, 24, 0.38);
-  padding: 6px;
-  box-shadow: inset 0 0 18px rgba(74, 44, 14, 0.16);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(242, 224, 184, 0.96) 0%, rgba(214, 186, 134, 0.95) 65%, rgba(182, 148, 98, 0.96) 100%);
+  border: 2px solid #8a642c;
+  padding: 8px;
+  box-shadow:
+    inset 0 0 22px rgba(74, 44, 14, 0.35),
+    0 6px 18px rgba(0, 0, 0, 0.65);
 }
 
 .itinerary-svg {
@@ -1950,15 +1990,16 @@ body.cabin-camera #map-panel {
 
 .godmode-modal {
   position: relative;
-  width: min(1160px, 95vw);
-  max-height: 88vh;
+  width: min(1180px, 95vw);
+  max-height: 90vh;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 22px 24px;
-  background: linear-gradient(180deg, rgba(20, 15, 19, 0.97), rgba(11, 9, 13, 0.98));
-  border: 1px solid rgba(212, 175, 95, 0.55);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.85), inset 0 0 28px rgba(212, 175, 95, 0.08);
+  padding: 46px 64px 38px;
+  background: url('/ui/encounter_frame.webp') center / 100% 100% no-repeat;
+  border: none;
+  box-shadow: none;
+  filter: drop-shadow(0 26px 68px rgba(0, 0, 0, 0.95));
   color: #f3e6cc;
 }
 
@@ -1994,13 +2035,16 @@ body.cabin-camera #map-panel {
 }
 
 .gm-slots-badge {
+  white-space: nowrap;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.78rem;
-  padding: 5px 10px;
-  border-radius: 4px;
-  border: 1px solid rgba(212, 175, 95, 0.45);
-  background: rgba(34, 24, 18, 0.85);
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 7px 14px;
+  border: none;
+  background: url('/ui/pill_tag.webp') center / 100% 100% no-repeat;
   color: #f6d365;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.75));
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
 }
 
 .gm-slots-badge.full {
@@ -2230,4 +2274,95 @@ body.cabin-camera #map-panel {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* === 1924 ILLUSTRATED COMPENDIUM GALLERY (FASE 13) === */
+.compendium-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 8px;
+  max-height: 290px;
+  overflow-y: auto;
+  margin-top: 10px;
+  padding: 4px;
+  text-align: left;
+}
+
+.compendium-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: url('/ui/pill_tag.webp') center / 100% 100% no-repeat;
+  border: none;
+  color: var(--cream);
+  cursor: pointer;
+  text-align: left;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7));
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.compendium-card.discovered:hover {
+  transform: translateY(-2px);
+  filter: drop-shadow(0 4px 10px rgba(245, 212, 130, 0.42)) brightness(1.16);
+}
+
+.compendium-card.undiscovered {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.compendium-card.won-card {
+  filter: drop-shadow(0 2px 9px rgba(251, 191, 36, 0.48));
+}
+
+.compendium-thumb-wrap {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+}
+
+.compendium-thumb-wrap.locked {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(12, 6, 8, 0.8);
+  border: 1px solid rgba(212, 175, 99, 0.28);
+  font-family: 'Cinzel', serif;
+  color: var(--muted);
+}
+
+.compendium-thumb {
+  width: 38px !important;
+  height: 38px !important;
+}
+
+.compendium-crown {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  font-size: 0.74rem;
+  color: #ffe066;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+}
+
+.compendium-info {
+  min-width: 0;
+}
+
+.compendium-name {
+  font-family: 'Cinzel', serif;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #f7ebd4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.compendium-sub {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.6rem;
+  opacity: 0.9;
 }

@@ -1725,9 +1725,10 @@ export class CabinScene3D {
     return this.projectToScreen(this._tmpVecA.set(-0.2 + (Math.random() - 0.5) * 0.8, 0.75, z));
   }
 
-  setPlacementPreview(size, adjacencyMode = null) {
+  setPlacementPreview(size, adjacencyMode = null, positionalMode = null) {
     this.selectedPreviewSize = size || 0;
     this.selectedAdjacencyMode = adjacencyMode || null;
+    this.selectedPositionalMode = positionalMode || null;
     this.refreshSlotHighlights();
   }
 
@@ -1738,12 +1739,28 @@ export class CabinScene3D {
       slotMesh.material.emissive.setHex(0x000000);
       slotMesh.material.color.setHex(0x261116);
     }
+    // Highlight preferred Edge or Center slots whenever a positional card is selected
+    if (this.selectedPreviewSize > 0 && !this.inCombat && this.selectedPositionalMode) {
+      for (let i = 0; i < BOARD_SLOTS; i++) {
+        const slotMesh = this.playerSlotMeshes[i];
+        if (!slotMesh) continue;
+        if (this.selectedPositionalMode === 'edge' && (i === 0 || i === BOARD_SLOTS - 1)) {
+          slotMesh.material.emissive.setHex(0x5e4110);
+        } else if (this.selectedPositionalMode === 'center' && i > 0 && i < BOARD_SLOTS - 1) {
+          slotMesh.material.emissive.setHex(0x1f523b);
+        }
+      }
+    }
     if (this.hoveredSlot !== null && this.selectedPreviewSize > 0 && !this.inCombat) {
       const fits = this.hoveredSlot + this.selectedPreviewSize <= BOARD_SLOTS;
+      const isPreferredPos =
+        (this.selectedPositionalMode === 'edge' && (this.hoveredSlot === 0 || this.hoveredSlot + this.selectedPreviewSize >= BOARD_SLOTS)) ||
+        (this.selectedPositionalMode === 'center' && this.hoveredSlot > 0 && this.hoveredSlot + this.selectedPreviewSize < BOARD_SLOTS);
       for (let k = 0; k < this.selectedPreviewSize; k++) {
         const idx = this.hoveredSlot + k;
         if (idx < BOARD_SLOTS && this.playerSlotMeshes[idx]) {
-          this.playerSlotMeshes[idx].material.emissive.setHex(fits ? 0x2d5a27 : 0x6e1b26);
+          const hex = !fits ? 0x6e1b26 : (isPreferredPos ? 0x9e741c : 0x2d5a27);
+          this.playerSlotMeshes[idx].material.emissive.setHex(hex);
         }
       }
       // Subtle golden adjacency preview on immediate neighbor slots when placing combo relics

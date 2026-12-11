@@ -4,9 +4,118 @@ export const TIERS = ['Bronze', 'Prata', 'Ouro'];
 export const BOARD_SLOTS = 5;
 export const MAX_BOARD_WEIGHT = 8;
 
+export const RARITIES = {
+  common:   { id: 'common',   label: 'Comum',      color: '#c9b89c' },
+  uncommon: { id: 'uncommon', label: 'Incomum',    color: '#7dd3fc' },
+  rare:     { id: 'rare',     label: 'Rara',       color: '#c084fc' },
+  unique:   { id: 'unique',   label: 'Única',      color: '#fbbf24' },
+  cursed:   { id: 'cursed',   label: 'Amaldiçoada', color: '#f472b6' }
+};
+
+export const UNIQUE_RELIC_IDS = new Set([
+  'locomotiva_miniatura',
+  'relogio_carrilhao',
+  'orgao_tubos',
+  'vitrola_imperial',
+  'pacto_maquinista'
+]);
+
 export function getRelicWeight(defOrId) {
   const def = typeof defOrId === 'string' ? RELICS[defOrId] : defOrId;
   return def?.weight || 1;
+}
+
+export function getRelicRarity(defOrId) {
+  const def = typeof defOrId === 'string' ? RELICS[defOrId] : defOrId;
+  if (!def) return 'common';
+  if (def.rarity && RARITIES[def.rarity]) return def.rarity;
+  if (def.cursed) return 'cursed';
+  if (UNIQUE_RELIC_IDS.has(def.id)) return 'unique';
+  const w = def.weight || 1;
+  if (w >= 3 || (def.cost || 0) >= 8) return 'rare';
+  if (w === 2 || (def.cost || 0) >= 5) return 'uncommon';
+  return 'common';
+}
+
+export function getRelicRarityMeta(defOrId) {
+  return RARITIES[getRelicRarity(defOrId)] || RARITIES.common;
+}
+
+const SHOP_RARITY_WEIGHTS_BY_WAGON = {
+  1: { common: 60, uncommon: 34, rare: 6,  unique: 0  },
+  2: { common: 38, uncommon: 42, rare: 16, unique: 4  },
+  3: { common: 22, uncommon: 38, rare: 28, unique: 12 },
+  4: { common: 14, uncommon: 30, rare: 36, unique: 20 },
+  5: { common: 10, uncommon: 24, rare: 38, unique: 28 }
+};
+
+export function rollWeightedShopRelics(wagon = 1, count = 4, seenUniqueRelics = [], rng = Math.random) {
+  const safeWagon = Math.max(1, Math.min(5, Math.floor(wagon || 1)));
+  const weights = SHOP_RARITY_WEIGHTS_BY_WAGON[safeWagon] || SHOP_RARITY_WEIGHTS_BY_WAGON[1];
+  const seenSet = new Set(Array.isArray(seenUniqueRelics) ? seenUniqueRelics : []);
+
+  const pool = SHOP_RELIC_LIST.filter((def) => {
+    const rar = getRelicRarity(def);
+    if (rar === 'unique' && seenSet.has(def.id)) return false;
+    return true;
+  });
+
+  const picked = [];
+  const pickedIds = new Set();
+
+  const pickWeightedFrom = (candidates) => {
+    if (candidates.length === 0) return null;
+    let totalW = 0;
+    const weighted = candidates.map((def) => {
+      const rar = getRelicRarity(def);
+      const w = Math.max(1, weights[rar] ?? 10);
+      totalW += w;
+      return { def, w };
+    });
+    let roll = rng() * totalW;
+    for (const entry of weighted) {
+      roll -= entry.w;
+      if (roll <= 0) return entry.def;
+    }
+    return weighted[weighted.length - 1].def;
+  };
+
+  while (picked.length < count) {
+    const remaining = pool.filter((d) => !pickedIds.has(d.id));
+    if (remaining.length === 0) break;
+    const chosen = pickWeightedFrom(remaining);
+    if (!chosen) break;
+    picked.push(chosen);
+    pickedIds.add(chosen.id);
+  }
+
+  // Bad-luck protection: guarantee at least 1 offensive AND 1 sustain/shield relic when count >= 2
+  const isOffensive = (d) => Boolean(d.stats?.damage || d.stats?.burn || d.stats?.poison);
+  const isSustain = (d) => Boolean(d.stats?.shield || d.stats?.heal);
+
+  if (picked.length >= 2 && !picked.some(isOffensive)) {
+    const offCandidates = pool.filter((d) => !pickedIds.has(d.id) && isOffensive(d));
+    const rep = pickWeightedFrom(offCandidates);
+    if (rep) {
+      pickedIds.delete(picked[picked.length - 1].id);
+      picked[picked.length - 1] = rep;
+      pickedIds.add(rep.id);
+    }
+  }
+
+  if (picked.length >= 3 && !picked.some(isSustain)) {
+    const susCandidates = pool.filter((d) => !pickedIds.has(d.id) && isSustain(d));
+    const rep = pickWeightedFrom(susCandidates);
+    if (rep) {
+      const replaceIdx = picked.findIndex((d, idx) => idx > 0 && !isSustain(d) && (picked.filter(isOffensive).length > 1 || !isOffensive(d)));
+      const idx = replaceIdx >= 0 ? replaceIdx : picked.length - 1;
+      pickedIds.delete(picked[idx].id);
+      picked[idx] = rep;
+      pickedIds.add(rep.id);
+    }
+  }
+
+  return picked;
 }
 
 export const SIGILS = {
@@ -317,11 +426,12 @@ export const RELICS = {
     defaultSigil: 'dreno',
     stats: {
       damage: [15, 25, 40],
-      selfDamage: [5, 7, 10]
+      selfDamage: [5, 7, 10],
+      edgeBonus: { damage: [5, 9, 15] }
     },
     describe(t) {
       const s = this.stats;
-      return `Causa ${s.damage[t]} de Dano. Custo: perde ${s.selfDamage[t]} da própria Essência (ignora Escudo).`;
+      return `[Borda] +${s.edgeBonus.damage[t]} Dano nos extremos. Causa ${s.damage[t]} Dano. [Custo] -${s.selfDamage[t]} Essência.`;
     }
   },
 
@@ -492,11 +602,12 @@ export const RELICS = {
     stats: {
       burn: [10, 17, 27],
       hasteAdj: [1.6, 2.2, 3.0],
-      selfBurn: [3, 4, 6]
+      selfBurn: [3, 4, 6],
+      burnDetonate: { threshold: 12, mult: [1.2, 1.5, 1.8], consumeRatio: 0.5 }
     },
     describe(t) {
       const s = this.stats;
-      return `Aplica ${s.burn[t]} Chama e ${s.hasteAdj[t]}s Pressa nos vizinhos. Custo: +${s.selfBurn[t]} Chama em si mesmo.`;
+      return `Aplica ${s.burn[t]} Chama e ${s.hasteAdj[t]}s Pressa nos vizinhos. [Detonação] ≥12 Chama: explode 50% em dano. [Custo] +${s.selfBurn[t]} Chama em si.`;
     }
   },
 
@@ -516,11 +627,12 @@ export const RELICS = {
     stats: {
       damage: [38, 62, 96],
       shield: [32, 52, 82],
-      selfChargeOnAny: [0.45, 0.6, 0.8]
+      selfChargeOnAny: [0.45, 0.6, 0.8],
+      shieldConvert: { threshold: 45, healPct: [0.22, 0.28, 0.35] }
     },
     describe(t) {
       const s = this.stats;
-      return `Causa ${s.damage[t]} de Dano e ganha ${s.shield[t]} de Escudo. Carrega ${s.selfChargeOnAny[t]}s sempre que outro item seu ativa!`;
+      return `Causa ${s.damage[t]} Dano e +${s.shield[t]} Escudo. Carrega ${s.selfChargeOnAny[t]}s por ativação aliada. [Conversão] ≥45 Escudo: cura ${Math.round(s.shieldConvert.healPct[t] * 100)}%.`;
     }
   },
   relogio_carrilhao: {
@@ -648,11 +760,12 @@ export const RELICS = {
     stats: {
       damage: [48, 78, 122],
       hasteAll: [2.2, 3.0, 4.0],
-      selfDamage: [14, 20, 28]
+      selfDamage: [14, 20, 28],
+      notchScaling: [6, 10, 16]
     },
     describe(t) {
       const s = this.stats;
-      return `Causa ${s.damage[t]} de Dano e dá ${s.hasteAll[t]}s Pressa global. Custo: perde ${s.selfDamage[t]} de Essência.`;
+      return `Causa ${s.damage[t]} Dano e ${s.hasteAll[t]}s Pressa global. [Furos] +${s.notchScaling[t]} Poder por furo perdido no Bilhete. [Custo] -${s.selfDamage[t]} Essência.`;
     }
   },
   cinzeiro_prata: {
@@ -690,11 +803,12 @@ export const RELICS = {
     defaultSigil: 'bastiao',
     stats: {
       shield: [12, 22, 36],
-      heal: [6, 11, 18]
+      heal: [6, 11, 18],
+      centerBonus: { shield: [6, 10, 16], heal: [4, 7, 11] }
     },
     describe(t) {
       const s = this.stats;
-      return `Ganha ${s.shield[t]} de Escudo e restaura ${s.heal[t]} de Essência com memórias da rota.`;
+      return `Ganha ${s.shield[t]} Escudo e cura ${s.heal[t]}. [Centro] Com vizinhos nos 2 lados: +${s.centerBonus.shield[t]} Escudo e +${s.centerBonus.heal[t]} Cura.`;
     }
   },
   sinete_condutor: {
@@ -821,15 +935,21 @@ export const KEYWORD_GLOSSARY = {
   Purificar: { icon: '✦', color: '#72efdd', desc: 'Remove acúmulos de Chama e Miasma do próprio portador.' },
   Execução: { icon: '🩸', color: '#ff4d6d', desc: 'Dano amplificado quando o oponente está abaixo de 40% de Essência.' },
   Ressonância: { icon: '◈', color: '#f5d88c', desc: 'Sigilo em afinidade com a carta concede +2 Poder inicial no duelo.' },
-  Custo: { icon: '⚠', color: '#ff6b8b', desc: 'Exige tributo de Essência ou auto-efeito negativo ao ativar.' }
+  Custo: { icon: '⚠', color: '#ff6b8b', desc: 'Exige tributo de Essência ou auto-efeito negativo ao ativar.' },
+  Borda: { icon: '◧', color: '#f5b841', desc: 'Ativa bônus extra quando posicionada nos slots extremos da mesa (Slot 1 ou 5).' },
+  Centro: { icon: '◈', color: '#6ee7b7', desc: 'Ativa bônus extra quando cercada por cartas vizinhas à esquerda e à direita.' },
+  Adjacência: { icon: '⇄', color: '#ffe066', desc: 'Interage diretamente com cartas vizinhas ao lado na mesa 3D.' },
+  Detonação: { icon: '💥', color: '#ff7b39', desc: 'Converte parte da Chama acumulada no alvo em dano explosivo imediato.' },
+  Conversão: { icon: '♻', color: '#9ec5fe', desc: 'Transforma excesso de Escudo em restauração de Essência ou impacto.' },
+  Furos: { icon: '🎟', color: '#ff5d8f', desc: 'Ganha Poder adicional para cada furo perdido no seu Bilhete de Passagem.' }
 };
 
 export const CARD_STORY_META = {
-  relogio_bolso: { origin: 'Vagão 2 · Cabine do Relojoeiro', whisper: '“Às 23h59 o aço rangeu, mas meu bolso ainda guarda o último segundo.”' },
-  isqueiro_latao: { origin: 'Vagão 3 · Vagão-Restaurante', whisper: '“Acendeu o último charuto antes da fumaça tomar o salão.”' },
-  frasco_lagrimas: { origin: 'Vagão 1 · Sais Aromáticos da 1ª Classe', whisper: '“A Dama do Véu chorou até o frasco lapidado escurecer por dentro.”' },
-  chave_quarto13: { origin: 'Corredor · Cabine XIII Inexistente', whisper: '“Nenhuma planta do trem lista a cabine 13 — e ainda assim ela abre.”' },
-  apito_condutor: { origin: 'Plataforma · Estação Central', whisper: '“Um sopro basta para lembrar aos mortos quem comanda o horário.”' },
+  relogio_bolso: { origin: 'Vagão 2 · Cabine do Relojoeiro', whisper: '“Às 23h59 o aço rangeu, mas meu bolso ainda guarda o último segundo.”', passengerLink: 2, storyFragment: '“Esse tique-taque... você roubou o meu relógio parado da estante?!”' },
+  isqueiro_latao: { origin: 'Vagão 3 · Vagão-Restaurante', whisper: '“Acendeu o último charuto antes da fumaça tomar o salão.”', passengerLink: 3, storyFragment: '“Reconheço essa brasa! Era o meu isqueiro na noite em que o salão ardeu!”' },
+  frasco_lagrimas: { origin: 'Vagão 1 · Sais Aromáticos da 1ª Classe', whisper: '“A Dama do Véu chorou até o frasco lapidado escurecer por dentro.”', passengerLink: 1, storyFragment: '“Você ousa erguer minhas próprias lágrimas contra mim, passageiro?”' },
+  chave_quarto13: { origin: 'Corredor · Cabine XIII Inexistente', whisper: '“Nenhuma planta do trem lista a cabine 13 — e ainda assim ela abre.”', passengerLink: 5, storyFragment: '“A Chave da Cabine XIII... eu a tranquei em 1924. Devolva-a agora!”' },
+  apito_condutor: { origin: 'Plataforma · Estação Central', whisper: '“Um sopro basta para lembrar aos mortos quem comanda o horário.”', passengerLink: 5, storyFragment: '“Soprando o meu próprio apito de prata diante de mim? Insolente!”' },
   campainha_hotel: { origin: 'Estação Central · Guichê de Embarque', whisper: '“Toca duas vezes no último segundo para quem perdeu o trem.”' },
   bilhete_dourado: { origin: 'Vagão 1 · Suíte Imperial', whisper: '“Assinado com tinta dourada em 1924. Nunca foi picotado.”' },
   gramofone: { origin: 'Vagão 4 · Salão de Música', whisper: '“A agulha risca o disco mesmo quando ninguém dá corda.”' },
@@ -840,22 +960,37 @@ export const CARD_STORY_META = {
   espelho_trincado: { origin: 'Vagão 4 · Camarim da Prima-Dona Espectral', whisper: '“Pertenceu à Prima-Dona do Vagão 4; o reflexo pisca meio segundo depois de você.”' },
   bau_acorrentado: { origin: 'Vagão 1 · Cofre do Corredor', whisper: '“Algo pesado bate por dentro toda vez que o trem freia.”' },
   relogio_carrilhao: { origin: 'Vagão 2 · Torre de Pêndulos', whisper: '“Quando bate a meia-noite, todas as engrenagens obedem.”' },
-  orgao_tubos: { origin: 'Locomotiva · Chaminé de 1924', whisper: '“Arrancado da chaminé: não sopra mais vapor, mas fuligem e último fôlego.”' },
-  locomotiva_miniatura: { origin: 'Vagão 5 · Antecâmara da Caldeira', whisper: '“Corre em trilhos invisíveis, mais rápida a cada volta.”' },
+  orgao_tubos: { origin: 'Locomotiva · Chaminé de 1924', whisper: '“Arrancado da chaminé: não sopra mais vapor, mas fuligem e último fôlego.”', passengerLink: 4, storyFragment: '“Esses tubos... eles pertenciam à minha última ópera no Vagão-Salão!”' },
+  locomotiva_miniatura: { origin: 'Vagão 5 · Antecâmara da Caldeira', whisper: '“Corre em trilhos invisíveis, mais rápida a cada volta.”', passengerLink: 5, storyFragment: '“A miniatura da minha Locomotiva... então você chegou até a antecâmara.”' },
   urna_obsidiana: { origin: 'Bagageiro · Despacho Sem Remetente (1924)', whisper: '“Urna funerária Art Déco que absorve cinzas e vapores tóxicos da cabine.”' },
   bussola_quebrada: { origin: 'Engenharia · Túnel de 1924', whisper: '“Quando os trilhos saíram do mapa da Terra, a agulha passou a buscar lembranças.”' },
-  caixinha_musica: { origin: 'Vagão 4 · Camarim Silencioso', whisper: '“A bailarina gira enquanto houver quem se lembre da melodia.”' },
-  vitrola_imperial: { origin: 'Vagão-Salão · Rádio Valvulado de 1922', whisper: '“Suas válvulas sintonizam cada relíquia sobre a mesa até o vagão ressoar.”' },
+  caixinha_musica: { origin: 'Vagão 4 · Camarim Silencioso', whisper: '“A bailarina gira enquanto houver quem se lembre da melodia.”', passengerLink: 4, storyFragment: '“Essa valsa... eu a ouvia antes de subir ao palco naquela noite!”' },
+  vitrola_imperial: { origin: 'Vagão-Salão · Rádio Valvulado de 1922', whisper: '“Suas válvulas sintonizam cada relíquia sobre a mesa até o vagão ressoar.”', passengerLink: 4, storyFragment: '“O Rádio Imperial de 1922! Toda a plateia silenciava quando ele sintonizava.”' },
   lamina_latao: { origin: 'Vagão 1 · Escrivaninha Fechada', whisper: '“Corta lacres e almas com a mesma frieza.”' },
-  caldeira_instavel: { origin: 'Vagão 3 · Manômetro da Fornalha (1924)', whisper: '“A agulha travou no vermelho extremo na noite do incêndio.”' },
-  pacto_maquinista: { origin: 'Vagão 5 · Sala de Máquinas', whisper: '“Assinado em fuligem: velocidade absoluta em troca de vida.”' },
+  caldeira_instavel: { origin: 'Vagão 3 · Manômetro da Fornalha (1924)', whisper: '“A agulha travou no vermelho extremo na noite do incêndio.”', passengerLink: 3, storyFragment: '“O manômetro da fornalha! Foi quando essa agulha estourou que tudo acabou!”' },
+  pacto_maquinista: { origin: 'Vagão 5 · Sala de Máquinas', whisper: '“Assinado em fuligem: velocidade absoluta em troca de vida.”', passengerLink: 5, storyFragment: '“O Pacto do Maquinista... você realmente assinou a linha com fuligem?”' },
   cinzeiro_prata: { origin: 'Vagão 1 · Fumódromo de Veludo', whisper: '“Absorve cinzas e vapores tóxicos antes que tomem o corpo.”' },
-  diario_maquinista: { origin: 'Vagão 2 · Diário de Rota 1924', whisper: '“Cada página registra uma estação que não está nos mapas.”' },
-  sinete_condutor: { origin: 'Vagão 5 · Escrivaninha do Bilheteiro', whisper: '“O selo final cai sobre quem já está à beira do abismo.”' },
+  diario_maquinista: { origin: 'Vagão 2 · Diário de Rota 1924', whisper: '“Cada página registra uma estação que não está nos mapas.”', passengerLink: 2, storyFragment: '“Meu Diário de Rota! Nenhum passageiro deveria ler os horários ocultos!”' },
+  sinete_condutor: { origin: 'Vagão 5 · Escrivaninha do Bilheteiro', whisper: '“O selo final cai sobre quem já está à beira do abismo.”', passengerLink: 5, storyFragment: '“Meu sinete de lacre... você pretende carimbar o meu próprio destino?”' },
   bilhete_rasgado: { origin: 'Maldição · Furo Incompleto', whisper: '“Metade do passe ficou na plataforma. Só o Altar o aceita.”' },
   corrente_enferrujada: { origin: 'Maldição · Engate Queimado', whisper: '“Prende o portador às brasas de 1924.”' },
   ampulheta_vazia: { origin: 'Maldição · Areia Perdida', whisper: '“Congela quem tenta medir o tempo no Expresso.”' }
 };
+
+export function getBossReactiveQuote(wagon, boardEntries = []) {
+  for (const entry of boardEntries) {
+    const id = entry?.instance ? entry.instance.id : entry?.id;
+    const meta = id ? CARD_STORY_META[id] : null;
+    if (meta && meta.passengerLink === wagon && meta.storyFragment) {
+      return {
+        relicId: id,
+        relicName: RELICS[id]?.name || id,
+        quote: meta.storyFragment
+      };
+    }
+  }
+  return null;
+}
 
 /**
  * Computes active archetype synergies from distinct relic IDs placed on a board.

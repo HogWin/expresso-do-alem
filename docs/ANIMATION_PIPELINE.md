@@ -1,9 +1,12 @@
-# Pipeline de Animações das Cartas (Rive + GSAP)
+# Pipeline de Animações das Cartas (Rive + GSAP + VFX Vivo)
 
-O terreno para animações das cartas no **Expresso do Além** está pronto em duas camadas complementares:
+> **Status Atual (11/12/2026):** **30/30 cartas** com animações vivas ativas na mesa 3D e no Inspetor 2D (`src/cardLiveVfx.js` + `src/inspectorUI.js`) · **22/30 artes `.webp`** prontas (8 aguardando renovação de cota de imagem) · **100% da UI** unificada com 6 placas 3D renderizadas no Blender (`public/ui/*.webp`).
+
+O terreno para animações das cartas no **Expresso do Além** funciona em três camadas complementares:
 
 1. **GSAP (`src/cardAnimations.js`)** — cuida dos movimentos físicos da carta 3D no tabuleiro (antecipação, investida de ataque, impacto, recuo e entrada no slot). Já está ativo automaticamente em `CabinScene3D.animateRelicActivation`.
-2. **Rive (`src/riveCardManager.js`)** — cuida da arte viva *dentro* da carta (fogo, fumaça, brilho de sigilos, engrenagens, etc.) usando `@rive-app/canvas` (Canvas 2D, sem competir com o contexto WebGL do Three.js).
+2. **VFX Vivo Procedural (`src/cardLiveVfx.js`)** — implementa animações dedicadas para todas as **30 cartas** diretamente no Canvas 2D (`420×560`), rodando tanto na textura 3D da mesa quanto ao vivo no **Inspetor 2D** (clicável para testar o disparo + áudio).
+3. **Rive (`src/riveCardManager.js`)** — permite substituir o VFX procedural de qualquer carta por um arquivo `.riv` customizado usando `@rive-app/canvas` (Canvas 2D, sem competir com o contexto WebGL do Three.js).
 
 ---
 
@@ -72,11 +75,11 @@ Cartas que **não** estiverem no `manifest.json` continuam usando normalmente a 
 ## Roadmap de Produção das Cartas (30 cartas · 7 blocos)
 
 ### Bloco 1 — Chama 🔥 *(5/5 etapas concluídas ✅)*
-- [x] **Etapa 1.1:** Isqueiro de Latão — `isqueiro_latao` *(1-slot · 384×512 · arte `.webp` + chama/brasas vivas em `cardLiveVfx.js` + faíscas 3D no ataque · aceita override via `isqueiro_latao.riv`)*
-- [x] **Etapa 1.2:** Lanterna de Neblina — `lanterna_neblina` *(2-slot · 768×512 · arte `.webp` + feixes de luz, neblina à deriva e onda de ataque em `cardLiveVfx.js` + faíscas 3D · aceita override via `lanterna_neblina.riv`)*
-- [x] **Etapa 1.3:** Candelabro Carmesim — `candelabro_veludo` *(2-slot · 768×512 · arte `.webp` + 3 chamas independentes, aura carmesim e rajada de ataque em `cardLiveVfx.js` + faíscas 3D · aceita override via `candelabro_veludo.riv`)*
+- [x] **Etapa 1.1:** Isqueiro de Latão — `isqueiro_latao` *(⚖1 · 384×512 · arte `.webp` + chama/brasas vivas em `cardLiveVfx.js` + faíscas 3D no ataque · aceita override via `isqueiro_latao.riv`)*
+- [x] **Etapa 1.2:** Lanterna de Neblina — `lanterna_neblina` *(⚖2 · 384×512 · arte `.webp` + feixes de luz, neblina à deriva e onda de ataque em `cardLiveVfx.js` + faíscas 3D · aceita override via `lanterna_neblina.riv`)*
+- [x] **Etapa 1.3:** Candelabro Carmesim — `candelabro_veludo` *(⚖2 · 384×512 · arte `.webp` + 3 chamas independentes, aura carmesim e rajada de ataque em `cardLiveVfx.js` + faíscas 3D · aceita override via `candelabro_veludo.riv`)*
 - [x] **Etapa 1.4:** Manômetro da Caldeira — `caldeira_instavel` *(⚖2 · 384×512 · arte `.webp` + fornalha pulsante, jatos de vapor laterais e erupção de sobrepressão em `cardLiveVfx.js` + faíscas 3D · aceita override via `caldeira_instavel.riv`)*
-- [x] **Etapa 1.5:** Locomotiva em Miniatura — `locomotiva_miniatura` *(3-slot · 1152×512 · arte `.webp` + farol volumétrico, fumaça de chaminé, linhas de velocidade e faíscas de trilho em `cardLiveVfx.js` + faíscas 3D · aceita override via `locomotiva_miniatura.riv`)*
+- [x] **Etapa 1.5:** Locomotiva em Miniatura — `locomotiva_miniatura` *(⚖3 · 384×512 · arte `.webp` + farol volumétrico, fumaça de chaminé, linhas de velocidade e faíscas de trilho em `cardLiveVfx.js` + faíscas 3D · aceita override via `locomotiva_miniatura.riv`)*
 
 ### Bloco 2 — Tempo ⏱ *(4/4 etapas concluídas ✅)*
 - [x] **Etapa 2.1:** Relógio Parado — `relogio_bolso` *(⚖1 · 384×512 · arte `.webp` + anéis temporais contra-rotativos, ponteiro trêmulo às 23:59 e onda temporal em `cardLiveVfx.js` + faíscas 3D · aceita override via `relogio_bolso.riv`)*

@@ -158,6 +158,59 @@ export const NARRATIVE_EVENTS = [
         metaRight: 'Seguro'
       }
     ]
+  },
+  {
+    id: 'confessionario_cinzas',
+    title: 'Confessionário de Cinzas',
+    subtitle: 'Uma cabine revestida de veludo negro exala incenso de mirra. Uma fenda de latão convida você a entregar qualquer maldição que carregue.',
+    quote: '“Deixe para trás o que pesa na sua alma — ou negocie sua dor por ouro da linha.”',
+    choices: [
+      {
+        id: 'purge_curse',
+        tag: 'PURIFICAÇÃO',
+        title: 'Queimar 1 Carta Amaldiçoada',
+        desc: 'Remove permanentemente 1 Carta Amaldiçoada do seu tabuleiro ou maleta e concede +20 HP Máx e +5 Óbolos.',
+        metaLeft: '-1 Maldição · +20 HP · +5◈',
+        metaRight: 'Requer Maldição',
+        disabled: (state) => ![...state.board.map((e) => e.instance), ...state.stash].some((i) => i.id === 'bilhete_rasgado' || i.id === 'corrente_enferrujada' || i.id === 'ampulheta_vazia')
+      },
+      {
+        id: 'offer_prayer',
+        tag: 'REFÚGIO',
+        title: 'Acender uma Vela no Altar',
+        desc: 'Silencie os sussurros do vagão e ganhe +15 de Essência Máxima e +3 Óbolos.',
+        metaLeft: '+15 HP Máx · +3 ◈',
+        metaRight: 'Seguro'
+      }
+    ]
+  },
+  {
+    id: 'colecionador_1924',
+    title: 'O Colecionador de 1924',
+    subtitle: 'Um cavalheiro de monóculo organiza relíquias raras sobre uma mesa de mogno, oferecendo fortunas por peças autênticas da noite do descarrilamento.',
+    quote: '“Se trouxer uma peça Rara ou Única, pago em dobro — ou permita-me dividir um achado do meu arquivo.”',
+    choices: [
+      {
+        id: 'sell_rare',
+        tag: 'LEILÃO',
+        title: 'Leiloar 1 Relíquia Rara/Única',
+        desc: 'Entrega 1 relíquia Rara ou Única (priorizando a maleta) em troca de +14 Óbolos e +25 HP Máx!',
+        metaLeft: '+14 ◈ · +25 HP Máx',
+        metaRight: 'Requer Rara/Única',
+        disabled: (state) => {
+          const rareIds = new Set(['bau_acorrentado', 'relogio_carrilhao', 'orgao_tubos', 'locomotiva_miniatura', 'urna_obsidiana', 'vitrola_imperial', 'pacto_maquinista']);
+          return ![...state.stash, ...state.board.map((e) => e.instance)].some((i) => rareIds.has(i.id));
+        }
+      },
+      {
+        id: 'study_archive',
+        tag: 'ARQUIVO',
+        title: 'Estudar os Manifestos de 1924',
+        desc: 'Receba 1 relíquia aleatória da coleção (Incomum ou Rara) sem custo.',
+        metaLeft: '+1 Relíquia',
+        metaRight: 'Gratuito'
+      }
+    ]
   }
 ];
 

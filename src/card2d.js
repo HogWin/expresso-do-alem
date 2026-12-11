@@ -1,6 +1,6 @@
 // 2D Inscryption-Style Card Renderer, Woodcut Ink Artworks, Async .webp Loader & Deep Card Analysis
 
-import { RELICS, SIGILS, TIERS, hasSigilResonance } from './data.js';
+import { RELICS, SIGILS, TIERS, hasSigilResonance, getRelicRarityMeta } from './data.js';
 
 // === ASYNC .WEBP CARD ART LOADER (public/cards/manifest.json) ===
 const CARD_ART_MANIFEST_URL = './cards/manifest.json';
@@ -285,8 +285,33 @@ export function extractCardKeywords(def, sigilId = null) {
   if (s.cleanseSelf) kws.add('Purificar');
   if (s.executeBonusPct) kws.add('Execução');
   if (s.selfDamage || s.selfBurn || s.selfFreezeAlly || sigilId === 'sobrecarga') kws.add('Custo');
+  if (s.edgeBonus) kws.add('Borda');
+  if (s.centerBonus) kws.add('Centro');
+  if (s.hasteAdj || s.hasteAdjByTag || s.chargeAdj || s.chargeRight || s.buffNeighbors || s.buffAdjByTag || s.growOnAdj || s.multicastIfTagAdj) {
+    kws.add('Adjacência');
+  }
+  if (s.burnDetonate) kws.add('Detonação');
+  if (s.shieldConvert) kws.add('Conversão');
+  if (s.notchScaling) kws.add('Furos');
   if (hasSigilResonance(def, sigilId)) kws.add('Ressonância');
   return Array.from(kws);
+}
+
+export function extractTacticalTags(def, sigilId = null) {
+  if (!def) return [];
+  const s = def.stats || {};
+  const tags = [];
+  if (s.edgeBonus) tags.push('[Borda]');
+  if (s.centerBonus) tags.push('[Centro]');
+  if (s.hasteAdj || s.hasteAdjByTag || s.chargeAdj || s.chargeRight || s.buffNeighbors || s.buffAdjByTag || s.growOnAdj || s.multicastIfTagAdj) {
+    tags.push('[Adjacência]');
+  }
+  if (s.executeBonusPct) tags.push('[Execução]');
+  if (s.burnDetonate) tags.push('[Detonação]');
+  if (s.shieldConvert) tags.push('[Conversão]');
+  if (s.notchScaling) tags.push('[Furos]');
+  if (s.selfDamage || s.selfBurn || s.selfFreezeAlly || sigilId === 'sobrecarga') tags.push('[Custo]');
+  return tags;
 }
 
 export function extractPrimaryBadges(def, tier, bonusPower = 0) {
@@ -1199,18 +1224,20 @@ export function renderInscryptionCardCanvas(def, tier = 0, sigilId = null, optio
   ctx.fillStyle = def.cursed ? '#fecdd3' : '#382015';
   ctx.fillText(`${weightPips} ⚖${wVal}`, 30, 104);
 
+  const rarMeta = getRelicRarityMeta(def);
   ctx.textAlign = 'center';
   ctx.fillStyle = def.cursed ? '#4c0519' : (tierBgBadges[tier] || tierBgBadges[0]);
-  ctx.fillRect(w * 0.5 - 88, 86, 176, 24);
-  ctx.strokeStyle = frameColor;
-  ctx.lineWidth = 1.2;
-  ctx.strokeRect(w * 0.5 - 88, 86, 176, 24);
-  ctx.fillStyle = def.cursed ? '#fda4af' : '#f7e7c4';
-  ctx.font = 'bold 13px monospace';
+  ctx.fillRect(w * 0.5 - 94, 86, 188, 24);
+  ctx.strokeStyle = rarMeta.color || frameColor;
+  ctx.lineWidth = 1.3;
+  ctx.strokeRect(w * 0.5 - 94, 86, 188, 24);
+  ctx.fillStyle = def.cursed ? '#fda4af' : rarMeta.color;
+  ctx.font = 'bold 12px monospace';
   ctx.fillText(
-    def.cursed ? `AMALDIÇOADA · ${def.tag.toUpperCase()}` : `${TIERS[tier].toUpperCase()} · ${def.tag.toUpperCase()}`,
+    def.cursed ? `AMALDIÇOADA · ${def.tag.toUpperCase()}` : `${TIERS[tier].toUpperCase()} · ${rarMeta.label.toUpperCase()} · ${def.tag.toUpperCase()}`,
     w * 0.5,
-    103
+    102,
+    180
   );
 
   ctx.textAlign = 'right';
@@ -1331,6 +1358,13 @@ export function renderInscryptionCardCanvas(def, tier = 0, sigilId = null, optio
     ctx.font = 'italic bold 14px Georgia, serif';
     const resLabel = resonant ? ' · ◈ Ressonância (+2 Poder)' : '';
     ctx.fillText(`${activeSig.glyph} ${activeSig.name}${resLabel}`, w * 0.5, descY + 98, w - 76);
+  } else {
+    const tTags = extractTacticalTags(def, sigilId);
+    if (tTags.length > 0) {
+      ctx.fillStyle = def.cursed ? '#f9a8d4' : '#5b3416';
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText(tTags.slice(0, 3).join(' · '), w * 0.5, descY + 98, w - 76);
+    }
   }
 
   // 7. Bottom Inscryption Corner Stat Seals + Center Risk/Bonus Indicator

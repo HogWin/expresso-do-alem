@@ -97,6 +97,7 @@ export function saveRunState(state) {
       mapSeed: state.mapSeed ?? null,
       activeDuelMode: VALID_DUEL_MODES.has(state.activeDuelMode) ? state.activeDuelMode : 'boss',
       seenEvents: Array.isArray(state.seenEvents) ? [...state.seenEvents] : [],
+      seenUniqueRelics: Array.isArray(state.seenUniqueRelics) ? [...state.seenUniqueRelics] : [],
       wagonModifier: state.wagonModifier || null,
       currentEnemy: persistedPhase === 'duel_prep' ? (state.currentEnemy || null) : null,
       activeEventId: persistedPhase === 'event' ? (state.activeEventId || null) : null,
@@ -191,6 +192,11 @@ export function loadSavedRun() {
 
     if (data.seenEvents !== undefined && data.seenEvents !== null) {
       if (!Array.isArray(data.seenEvents) || !data.seenEvents.every((id) => typeof id === 'string')) {
+        return null;
+      }
+    }
+    if (data.seenUniqueRelics !== undefined && data.seenUniqueRelics !== null) {
+      if (!Array.isArray(data.seenUniqueRelics) || !data.seenUniqueRelics.every((id) => typeof id === 'string')) {
         return null;
       }
     }

@@ -6,7 +6,8 @@ import {
   TIERS,
   CARD_STORY_META,
   KEYWORD_GLOSSARY,
-  hasSigilResonance
+  hasSigilResonance,
+  getRelicRarityMeta
 } from './data.js';
 import {
   CARD_LORE_AND_TIPS,
@@ -135,6 +136,7 @@ export function createInspectorUI({ dom, audio, getCombat, getCurrentPassenger }
     audio.playSelect();
 
     const def = RELICS[inst.id];
+    const rarMeta = getRelicRarityMeta(def);
     const activeSig = inst.sigil ? SIGILS[inst.sigil] : null;
     const latentSig = SIGILS[def.defaultSigil];
     const resonant = hasSigilResonance(def, inst.sigil);
@@ -220,7 +222,7 @@ export function createInspectorUI({ dom, audio, getCombat, getCurrentPassenger }
         <div style="margin-top:6px;font-size:0.84rem;color:#d4af63;font-style:italic">💬 Memória da peça: ${story.whisper}</div>
       </div>
 
-      <div class="synergy-chips">${badgesHtml}<span class="synergy-chip">Tag: <strong>${def.tag}</strong></span><span class="synergy-chip">Valor Base: <strong>${def.cost} ◈</strong></span></div>
+      <div class="synergy-chips">${badgesHtml}<span class="synergy-chip" style="border-color:${rarMeta.color};color:${rarMeta.color}">✦ Raridade: <strong>${rarMeta.label}</strong></span><span class="synergy-chip">Tag: <strong>${def.tag}</strong></span><span class="synergy-chip">Valor Base: <strong>${def.cost} ◈</strong></span></div>
 
       ${runtimeHtml}
 

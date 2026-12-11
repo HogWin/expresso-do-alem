@@ -36,6 +36,7 @@ function createDefaultMeta() {
     totalDuelsWon: 0,
     discoveredRelics: [],
     defeatedBosses: [],
+    cardsWonWith: [],
     unlockedKits: ['padrao'],
     selectedKitId: 'padrao'
   };
@@ -69,6 +70,9 @@ export function loadMetaProgress() {
         : [],
       defeatedBosses: Array.isArray(data.defeatedBosses)
         ? Array.from(new Set(data.defeatedBosses.filter((n) => typeof n === 'string')))
+        : [],
+      cardsWonWith: Array.isArray(data.cardsWonWith)
+        ? Array.from(new Set(data.cardsWonWith.filter((id) => typeof id === 'string')))
         : [],
       unlockedKits: unlocked,
       selectedKitId: selected
@@ -131,10 +135,17 @@ export function recordDuelVictory({ wagon = 1, isBoss = false, bossName = null }
   return meta;
 }
 
-export function recordRunVictory() {
+export function recordRunVictory(winningRelicIds = []) {
   const meta = loadMetaProgress();
   meta.victories += 1;
   meta.bestWagonReached = 5;
+  if (Array.isArray(winningRelicIds)) {
+    for (const id of winningRelicIds) {
+      if (typeof id === 'string' && !meta.cardsWonWith.includes(id)) {
+        meta.cardsWonWith.push(id);
+      }
+    }
+  }
   if (!meta.unlockedKits.includes('alquimista')) meta.unlockedKits.push('alquimista');
   if (!meta.unlockedKits.includes('foguista')) meta.unlockedKits.push('foguista');
   saveMetaProgress(meta);

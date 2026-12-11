@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { generateWagonMap } from '../src/mapGenerator.js';
 import { generateEnemyEncounter } from '../src/enemyGenerator.js';
-import { RELICS, MAX_BOARD_WEIGHT, getRelicWeight } from '../src/data.js';
+import { RELICS, RELIC_LIST, MAX_BOARD_WEIGHT, getRelicWeight, getRelicRarity, RARITIES, rollWeightedShopRelics, UNIQUE_RELIC_IDS, getBossReactiveQuote } from '../src/data.js';
+import { NARRATIVE_EVENTS, getEventById } from '../src/events.js';
 
 describe('Procedural Generators — Map & Enemy Encounters', () => {
   it('generates valid reachable maps with no double shops and rest/forge before boss', () => {
@@ -88,6 +89,40 @@ describe('Procedural Generators — Map & Enemy Encounters', () => {
     for (const arch of ['Chama', 'Miasma', 'Tempo', 'Armadura', 'Oculto', 'Relíquia']) {
       expect(seen.has(arch)).toBe(true);
     }
+  });
+
+  it('assigns valid rarities to all 30 relics and enforces shop weighting, uniqueness, and bad-luck protection', () => {
+    for (const def of RELIC_LIST) {
+      const rar = getRelicRarity(def);
+      expect(RARITIES[rar]).toBeDefined();
+    }
+
+    // Shop excludes already-seen unique relics and never duplicates items
+    const seenUniques = Array.from(UNIQUE_RELIC_IDS);
+    const offers = rollWeightedShopRelics(5, 4, seenUniques);
+    expect(offers.length).toBe(4);
+    const ids = new Set(offers.map((d) => d.id));
+    expect(ids.size).toBe(4);
+    for (const def of offers) {
+      expect(seenUniques.includes(def.id)).toBe(false);
+    }
+    // Bad-luck protection: at least 1 offensive & 1 sustain relic
+    expect(offers.some((d) => d.stats?.damage || d.stats?.burn || d.stats?.poison)).toBe(true);
+    expect(offers.some((d) => d.stats?.shield || d.stats?.heal)).toBe(true);
+  });
+
+  it('provides reactive boss story quotes and includes the 2 new cursed/rare narrative events', () => {
+    const q1 = getBossReactiveQuote(1, [{ slot: 0, id: 'frasco_lagrimas', tier: 0 }]);
+    expect(q1).not.toBeNull();
+    expect(q1.relicId).toBe('frasco_lagrimas');
+
+    const q5 = getBossReactiveQuote(5, [{ slot: 0, id: 'pacto_maquinista', tier: 0 }]);
+    expect(q5).not.toBeNull();
+    expect(q5.quote.length).toBeGreaterThan(10);
+
+    expect(NARRATIVE_EVENTS.length).toBeGreaterThanOrEqual(8);
+    expect(getEventById('confessionario_cinzas')).not.toBeNull();
+    expect(getEventById('colecionador_1924')).not.toBeNull();
   });
 });
 

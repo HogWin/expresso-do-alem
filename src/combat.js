@@ -1,12 +1,15 @@
 // Real-time Auto-Battler Engine (The Bazaar Cooldown + Adjacency + Inscryption Sigils)
 
-import { RELICS, computeBoardSynergies, hasSigilResonance } from './data.js';
+import { RELICS, BOARD_SLOTS, computeBoardSynergies, hasSigilResonance } from './data.js';
+
+export const MIN_COOLDOWN = 0.9;
 
 export class CombatEngine {
-  constructor({ playerMaxHp, playerBoard, enemyDef, onEvent, modifier = null, playerBuff = null }) {
+  constructor({ playerMaxHp, playerBoard, enemyDef, onEvent, modifier = null, playerBuff = null, missingNotches = 0 }) {
     this.onEvent = onEvent || (() => {});
     this.modifier = modifier || null;
     this.playerBuff = playerBuff || null;
+    this.missingNotches = Math.max(0, Math.floor(missingNotches || 0));
     this.mistStartTime = modifier && typeof modifier.mistStartTime === 'number'
       ? modifier.mistStartTime
       : 24.0;
@@ -105,8 +108,8 @@ export class CombatEngine {
       const uid = entry.instance ? entry.instance.uid : `${side}_${entry.slot}_${id}`;
       const def = RELICS[id];
       const baseCooldown = sigil === 'sobrecarga'
-        ? Math.max(1.0, Number((def.cooldown * 0.85).toFixed(2)))
-        : def.cooldown;
+        ? Math.max(MIN_COOLDOWN, Number((def.cooldown * 0.85).toFixed(2)))
+        : Math.max(MIN_COOLDOWN, def.cooldown);
       return {
         uid,
         side,
@@ -442,10 +445,26 @@ export class CombatEngine {
     return casts;
   }
 
+  isEdgeSlot(item) {
+    return item.slot === 0 || (item.slot + item.size) >= BOARD_SLOTS;
+  }
+
+  isCenterSurrounded(actor, item) {
+    const { left, right } = this.getNeighbors(actor, item);
+    return Boolean(left && right);
+  }
+
   triggerItemEffect(actor, opponent, item, isEcho) {
     const t = item.tier;
     const s = item.def.stats;
-    const bonus = item.bonusPower;
+    const notchBonus = (s.notchScaling && actor.side === 'player' && this.missingNotches > 0)
+      ? this.missingNotches * s.notchScaling[t]
+      : 0;
+    const edgeActive = Boolean(s.edgeBonus && this.isEdgeSlot(item));
+    const centerActive = Boolean(s.centerBonus && this.isCenterSurrounded(actor, item));
+    const bonus = item.bonusPower + notchBonus
+      + (edgeActive && s.edgeBonus.power ? s.edgeBonus.power[t] : 0)
+      + (centerActive && s.centerBonus.power ? s.centerBonus.power[t] : 0);
     const { right, both } = this.getNeighbors(actor, item);
 
     const stat = this.getItemStat(item);
@@ -458,13 +477,20 @@ export class CombatEngine {
       isEcho
     });
 
-    // Direct Damage (with optional Execute bonus below 40% HP)
+    // Direct Damage (with optional Execute bonus below 40% HP + Edge/Center bonus)
     if (s.damage) {
-      let dmgAmt = s.damage[t] + bonus;
+      let dmgAmt = s.damage[t] + bonus
+        + (edgeActive && s.edgeBonus.damage ? s.edgeBonus.damage[t] : 0)
+        + (centerActive && s.centerBonus.damage ? s.centerBonus.damage[t] : 0);
       if (s.executeBonusPct && opponent.hp < opponent.maxHp * 0.4) {
         dmgAmt = Math.round(dmgAmt * (1 + s.executeBonusPct[t]));
       }
       this.dealDamage(opponent, dmgAmt, false, item.def.name, item);
+    } else if ((edgeActive && s.edgeBonus.damage) || (centerActive && s.centerBonus.damage)) {
+      const posDmg = (edgeActive && s.edgeBonus.damage ? s.edgeBonus.damage[t] : 0)
+        + (centerActive && s.centerBonus.damage ? s.centerBonus.damage[t] : 0)
+        + bonus;
+      this.dealDamage(opponent, posDmg, false, item.def.name, item);
     }
 
     // Tag-Count Scaling Damage (e.g. Vitrola Imperial)
@@ -475,12 +501,28 @@ export class CombatEngine {
       }
     }
 
-    // Shield Gain (before shield-slam!)
+    // Shield Gain (before shield-slam! + Edge/Center bonus)
     let shieldGainedThisCast = 0;
     if (s.shield) {
-      const gained = Math.round(s.shield[t] + bonus);
+      const gained = Math.round(
+        s.shield[t] + bonus
+        + (edgeActive && s.edgeBonus.shield ? s.edgeBonus.shield[t] : 0)
+        + (centerActive && s.centerBonus.shield ? s.centerBonus.shield[t] : 0)
+      );
       this.addShield(actor, gained, item);
       shieldGainedThisCast += gained;
+    }
+
+    // Shield Conversion (e.g. Baú Acorrentado: excess shield -> heal/damage)
+    if (s.shieldConvert && actor.shield >= s.shieldConvert.threshold) {
+      if (s.shieldConvert.healPct) {
+        const healAmt = Math.max(1, Math.round(actor.shield * s.shieldConvert.healPct[t]));
+        this.healActor(actor, healAmt, item);
+      }
+      if (s.shieldConvert.dmgPct) {
+        const convDmg = Math.max(1, Math.round(actor.shield * s.shieldConvert.dmgPct[t]));
+        this.dealDamage(opponent, convDmg, false, 'Conversão', item);
+      }
     }
 
     // Shield Slam (Mala Diplomática)
@@ -498,12 +540,26 @@ export class CombatEngine {
 
     // Burn
     if (s.burn) {
-      this.applyStatus(actor, opponent, 'burn', s.burn[t] + Math.floor(bonus * 0.5), item);
+      const burnAmt = s.burn[t] + Math.floor(bonus * 0.5)
+        + (edgeActive && s.edgeBonus.burn ? s.edgeBonus.burn[t] : 0)
+        + (centerActive && s.centerBonus.burn ? s.centerBonus.burn[t] : 0);
+      this.applyStatus(actor, opponent, 'burn', burnAmt, item);
+    }
+
+    // Burn Detonation (e.g. Manômetro da Caldeira: >= threshold burn -> burst damage & consume)
+    if (s.burnDetonate && opponent.burn >= s.burnDetonate.threshold) {
+      const detDmg = Math.max(1, Math.round(opponent.burn * s.burnDetonate.mult[t]) + bonus);
+      const consume = Math.floor(opponent.burn * (s.burnDetonate.consumeRatio ?? 0.5));
+      opponent.burn = Math.max(0, opponent.burn - consume);
+      this.dealDamage(opponent, detDmg, false, 'Detonação', item);
     }
 
     // Poison / Miasma
     if (s.poison) {
-      this.applyStatus(actor, opponent, 'poison', s.poison[t] + Math.floor(bonus * 0.5), item);
+      const poisonAmt = s.poison[t] + Math.floor(bonus * 0.5)
+        + (edgeActive && s.edgeBonus.poison ? s.edgeBonus.poison[t] : 0)
+        + (centerActive && s.centerBonus.poison ? s.centerBonus.poison[t] : 0);
+      this.applyStatus(actor, opponent, 'poison', poisonAmt, item);
     }
 
     // Crescendo wave (Órgão dos Suspiros)
@@ -511,9 +567,12 @@ export class CombatEngine {
       this.dealDamage(opponent, s.crescendoDmg[t] + bonus, false, 'Crescendo', item);
     }
 
-    // Heal / Drain
+    // Heal / Drain (+ Edge/Center bonus)
     if (s.heal) {
-      this.healActor(actor, s.heal[t] + Math.floor(bonus * 0.5), item);
+      const healAmt = s.heal[t] + Math.floor(bonus * 0.5)
+        + (edgeActive && s.edgeBonus.heal ? s.edgeBonus.heal[t] : 0)
+        + (centerActive && s.centerBonus.heal ? s.centerBonus.heal[t] : 0);
+      this.healActor(actor, healAmt, item);
     }
 
     // Cleanse Self (Burn & Miasma)
@@ -579,9 +638,9 @@ export class CombatEngine {
       this.freezeRandomItems(opponent, count, s.freezeDur[t]);
     }
 
-    // Self-Accelerate Cooldown (Locomotiva em Miniatura)
+    // Self-Accelerate Cooldown (Locomotiva em Miniatura — clamped by global MIN_COOLDOWN)
     if (s.accelPct) {
-      item.cooldown = Math.max(1.2, item.cooldown * (1 - s.accelPct));
+      item.cooldown = Math.max(MIN_COOLDOWN, Number((item.cooldown * (1 - s.accelPct)).toFixed(2)));
     }
 
     // === RISK / SELF-COST EFFECTS ===

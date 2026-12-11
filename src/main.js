@@ -17,7 +17,11 @@ import {
   buildBossEncounter,
   createRelicInstance,
   syncUidCounter,
-  computeBoardSynergies
+  computeBoardSynergies,
+  getRelicRarity,
+  getRelicRarityMeta,
+  rollWeightedShopRelics,
+  getBossReactiveQuote
 } from './data.js';
 import { CombatEngine } from './combat.js';
 import { CabinScene3D } from './scene3d.js';
@@ -41,6 +45,7 @@ import { createInspectorUI } from './inspectorUI.js';
 import { generateWagonMap, getReachableNodeIds } from './mapGenerator.js';
 import { createMapUI } from './mapUI.js';
 import { createGodModeUI } from './godModeUI.js';
+import { renderCompendiumGallery } from './compendiumUI.js';
 import { playCardPlaceAnimation } from './cardAnimations.js';
 import { generateEnemyEncounter } from './enemyGenerator.js';
 import { pickRandomEvent, getEventById } from './events.js';
@@ -88,6 +93,7 @@ class ExpressoGame {
       mapSeed: null,
       activeDuelMode: 'boss',
       seenEvents: [],
+      seenUniqueRelics: [],
       wagonModifier: null,
       currentEnemy: null,
       activeEventId: null,
@@ -1105,18 +1111,27 @@ class ExpressoGame {
         <div class="journal-stat-box"><div class="journal-stat-val">${meta.totalDuelsWon}</div><div class="journal-stat-label">DUELOS VENCIDOS</div></div>
       </div>
       <p style="font-family:'Cinzel',serif;font-size:0.85rem;color:var(--brass-bright);margin-top:8px;">
-        RELÍQUIAS DESCOBERTAS (${discoveredSet.size} / ${totalCatalog}) · CHEFES DERROTADOS (${bossesSet.size} / ${PASSENGERS.length})
+        COMPÊNDIO 1924 (${discoveredSet.size} / ${totalCatalog}) · ★ VITÓRIAS (${(meta.cardsWonWith || []).length}) · CHEFES (${bossesSet.size} / ${PASSENGERS.length})
       </p>
-      <div class="journal-relics-list">
-        ${RELIC_LIST.map((r) => {
-          const seen = discoveredSet.has(r.id);
-          return `<span class="journal-relic-chip${seen ? '' : ' undiscovered'}">${seen ? `✦ ${r.name}` : '???'}</span>`;
-        }).join('')}
-      </div>
-      <div class="modal-actions" style="margin-top:18px;">
+      <div id="journal-compendium-root"></div>
+      <div class="modal-actions" style="margin-top:16px;">
         <button id="btn-close-journal" class="deco-btn primary-btn">${returnToTitle ? 'VOLTAR AO EMBARQUE' : 'FECHAR DIÁRIO'}</button>
       </div>
     `;
+
+    const compendiumRoot = document.getElementById('journal-compendium-root');
+    if (compendiumRoot) {
+      renderCompendiumGallery(compendiumRoot, {
+        discoveredRelics: meta.discoveredRelics,
+        cardsWonWith: meta.cardsWonWith || [],
+        onInspectRelic: (def) => {
+          this.openCardInspector(
+            { id: def.id, tier: 0, sigil: null },
+            { owner: 'Compêndio de 1924' }
+          );
+        }
+      });
+    }
 
     document.getElementById('btn-close-journal').addEventListener('click', () => {
       this.audio.playSelect();
@@ -1159,6 +1174,7 @@ class ExpressoGame {
     this.state.mapSeed = saved.mapSeed ?? null;
     this.state.activeDuelMode = saved.activeDuelMode || 'boss';
     this.state.seenEvents = Array.isArray(saved.seenEvents) ? [...saved.seenEvents] : [];
+    this.state.seenUniqueRelics = Array.isArray(saved.seenUniqueRelics) ? [...saved.seenUniqueRelics] : [];
     this.state.wagonModifier = saved.wagonModifier || getWagonModifier(this.state.wagon).id;
     this.state.currentEnemy = saved.currentEnemy || null;
     this.state.activeEventId = saved.activeEventId || null;
@@ -1408,6 +1424,9 @@ class ExpressoGame {
 
   acquireRelic(newInst, onDone = null) {
     recordRelicDiscovered(newInst.id);
+    if (getRelicRarity(newInst.id) === 'unique' && !this.state.seenUniqueRelics.includes(newInst.id)) {
+      this.state.seenUniqueRelics.push(newInst.id);
+    }
     // Auto-merge matching ID + Tier into next Tier with cascade support (Bronze -> Prata -> Ouro)!
     const dup = this.findDuplicateRelic(newInst.id, newInst.tier);
     if (dup) {
@@ -2227,6 +2246,55 @@ class ExpressoGame {
         this.openWagonMap();
         return;
 
+      case 'confessionario_cinzas:purge_curse': {
+        const allItems = [...this.state.stash, ...this.state.board.map((e) => e.instance)];
+        const cursedInst = allItems.find((i) => RELICS[i.id]?.cursed);
+        if (cursedInst) {
+          this.removeInstanceEverywhere(cursedInst.uid);
+          this.state.maxHp += 20;
+          this.state.obols += 5;
+          this.audio.playSynergy(false);
+          this.spawnCenterBanner(`✦ MALDIÇÃO PURIFICADA · +20 HP · +5◈`, '#6ee7b7');
+        }
+        this.openWagonMap();
+        return;
+      }
+      case 'confessionario_cinzas:offer_prayer':
+        this.state.maxHp += 15;
+        this.state.obols += 3;
+        this.audio.playHeal();
+        this.spawnCenterBanner('✦ +15 HP MÁX · +3 ◈', '#f5d88c');
+        this.openWagonMap();
+        return;
+
+      case 'colecionador_1924:sell_rare': {
+        const allItems = [...this.state.stash, ...this.state.board.map((e) => e.instance)];
+        const rareInst = allItems.find((i) => {
+          const r = getRelicRarity(i.id);
+          return r === 'rare' || r === 'unique';
+        });
+        if (rareInst) {
+          this.removeInstanceEverywhere(rareInst.uid);
+          this.state.obols += 14;
+          this.state.maxHp += 25;
+          this.audio.playCoin();
+          this.spawnCenterBanner(`✦ LEILÃO 1924 · +14 ◈ · +25 HP MÁX!`, '#ffe07d');
+        }
+        this.openWagonMap();
+        return;
+      }
+      case 'colecionador_1924:study_archive': {
+        const rolled = rollWeightedShopRelics(Math.max(2, this.state.wagon), 1, this.state.seenUniqueRelics);
+        const pick = rolled[0] || SHOP_RELIC_LIST[0];
+        const created = createRelicInstance(pick.id, 0);
+        this.audio.playCoin();
+        this.spawnCenterBanner(`✦ ARQUIVO 1924: ${pick.name}`, '#f5d88c');
+        if (!this.acquireRelic(created, () => this.openWagonMap())) {
+          this.openWagonMap();
+        }
+        return;
+      }
+
       default:
         this.openWagonMap();
         return;
@@ -2240,8 +2308,11 @@ class ExpressoGame {
     if (restoredOffers) {
       this.state.shopOffers = restoredOffers;
     } else {
-      const shuffled = [...SHOP_RELIC_LIST].sort(() => Math.random() - 0.5);
-      this.state.shopOffers = shuffled.slice(0, 4).map((def) => {
+      const rolled = rollWeightedShopRelics(this.state.wagon, 4, this.state.seenUniqueRelics);
+      this.state.shopOffers = rolled.map((def) => {
+        if (getRelicRarity(def) === 'unique' && !this.state.seenUniqueRelics.includes(def.id)) {
+          this.state.seenUniqueRelics.push(def.id);
+        }
         const tier = this.state.wagon >= 3 && Math.random() < 0.35 ? 1 : 0;
         const sigil = Math.random() < 0.28 ? def.defaultSigil : null;
         return {
@@ -2266,12 +2337,13 @@ class ExpressoGame {
         const canAfford = !offer.bought && this.state.obols >= offer.price;
         const mergedTier = !offer.bought ? this.previewMergeTier(offer.inst.id, offer.inst.tier) : null;
         const mergeBadge = mergedTier !== null ? ` (FUNDIR → ${TIERS[mergedTier].toUpperCase()}!)` : '';
+        const rarMeta = getRelicRarityMeta(def);
         return {
-          tag: `${TIERS[offer.inst.tier]} · ${def.size} SLOT${def.size > 1 ? 'S' : ''}`,
+          tag: `${TIERS[offer.inst.tier]} · ⚖${def.weight || 1}`,
           tierClass: `tier-${TIERS[offer.inst.tier]}`,
           title: offer.bought ? `✓ ${def.name}` : `${def.name}${mergeBadge}`,
           desc: `${def.describe(offer.inst.tier)}${offer.inst.sigil ? ` [${SIGILS[offer.inst.sigil].glyph} ${SIGILS[offer.inst.sigil].name}]` : ''}`,
-          metaLeft: `⏱ ${def.cooldown.toFixed(1)}s · ${def.tag}`,
+          metaLeft: `⏱ ${def.cooldown.toFixed(1)}s · ${rarMeta.label} · ${def.tag}`,
           metaRight: offer.bought ? 'COMPRADO' : `${offer.price} ◈`,
           tooltipInst: offer.bought ? null : offer.inst,
           disabled: !canAfford,
@@ -2601,12 +2673,17 @@ class ExpressoGame {
     const modifier = this.getActiveWagonModifier();
     const playerBuff = this.state.nextDuelBuff;
     this.state.nextDuelBuff = null;
+    const missingNotches = Math.max(
+      0,
+      (this.state.maxTicketNotches || 4) - (this.state.ticketNotches || 0)
+    );
     this.combat = new CombatEngine({
       playerMaxHp: this.state.maxHp,
       playerBoard: this.state.board,
       enemyDef: passenger,
       modifier,
       playerBuff,
+      missingNotches,
       onEvent: (ev) => this.handleCombatEvent(ev)
     });
 
@@ -2619,6 +2696,13 @@ class ExpressoGame {
       slot: it.slot
     }));
     this.scene3d.syncBoards(this.state.board, enemyEntries, null);
+
+    if (passenger?.isBoss) {
+      const reactive = getBossReactiveQuote(this.state.wagon, this.state.board);
+      if (reactive) {
+        this.say(reactive.quote);
+      }
+    }
 
     // Announce active player synergies (2+ / 3+) at duel start with audio & banner
     const activeSyns = Object.values(computeBoardSynergies(this.state.board))
@@ -2810,7 +2894,8 @@ class ExpressoGame {
           }
 
           if (this.state.wagon >= 5) {
-            recordRunVictory();
+            const winningIds = this.state.board.map((e) => e.instance.id);
+            recordRunVictory(winningIds);
             this.clearSavedRun();
             this.showEndModal(true);
             return;
@@ -3077,6 +3162,15 @@ class ExpressoGame {
     return null;
   }
 
+  getRelicPositionalMode(inst) {
+    if (!inst) return null;
+    const def = RELICS[inst.id];
+    const s = def?.stats || {};
+    if (s.edgeBonus) return 'edge';
+    if (s.centerBonus) return 'center';
+    return null;
+  }
+
   refreshAllViews() {
     const selInst = this.getSelectedInstance();
     const highlightUid = this.state.phase === 'altar' && this.state.altarSacrificeUid
@@ -3085,7 +3179,8 @@ class ExpressoGame {
 
     this.scene3d.setPlacementPreview(
       selInst ? RELICS[selInst.id].size : 0,
-      this.getRelicAdjacencyMode(selInst)
+      this.getRelicAdjacencyMode(selInst),
+      this.getRelicPositionalMode(selInst)
     );
 
     const showEnemyPreview = this.state.phase === 'duel_prep' || this.state.phase === 'combat';
