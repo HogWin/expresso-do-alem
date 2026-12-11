@@ -1,6 +1,6 @@
 // Procedural Enemy Board Generator (Common Duels & Archetype Elites)
 
-import { RELICS, SHOP_RELIC_LIST } from './data.js';
+import { RELICS, SHOP_RELIC_LIST, BOARD_SLOTS, getRelicWeight } from './data.js';
 
 const COMMON_NAMES = [
   'Passageiro Sem Bagagem',
@@ -73,10 +73,10 @@ export function generateEnemyEncounter(wagon, isElite = false, rng = Math.random
     ? Math.min(8, 4 + safeWagon) // V1: 5, V2: 6, V3: 7, V4: 8, V5: 8
     : Math.min(8, 3 + safeWagon); // V1: 4, V2: 5, V3: 6, V4: 7, V5: 8
 
-  const maxPieceSize = safeWagon === 1 && !isElite ? 2 : 3;
+  const maxPieceWeight = safeWagon === 1 && !isElite ? 2 : 3;
 
   // Build candidate pool (never include cursed cards in enemy decks)
-  const allAllowed = SHOP_RELIC_LIST.filter((r) => r.size <= maxPieceSize);
+  const allAllowed = SHOP_RELIC_LIST.filter((r) => getRelicWeight(r) <= maxPieceWeight);
   const themedPool = archetype
     ? allAllowed.filter((r) => r.tag === archetype)
     : allAllowed;
@@ -85,37 +85,37 @@ export function generateEnemyEncounter(wagon, isElite = false, rng = Math.random
     : allAllowed;
 
   const chosenDefs = [];
-  let usedSlots = 0;
+  let usedWeight = 0;
   let guard = 0;
 
-  while (usedSlots < targetSlots && guard < 40) {
+  while (usedWeight < targetSlots && chosenDefs.length < BOARD_SLOTS && guard < 40) {
     guard++;
-    const remaining = targetSlots - usedSlots;
+    const remaining = targetSlots - usedWeight;
     const preferThemed = archetype && rng() < 0.75;
-    let candidates = (preferThemed ? themedPool : supportPool).filter((r) => r.size <= remaining);
+    let candidates = (preferThemed ? themedPool : supportPool).filter((r) => getRelicWeight(r) <= remaining);
     if (candidates.length === 0) {
-      candidates = allAllowed.filter((r) => r.size <= remaining);
+      candidates = allAllowed.filter((r) => getRelicWeight(r) <= remaining);
     }
     if (candidates.length === 0) break;
 
     const picked = pickOne(candidates, rng);
     chosenDefs.push(picked);
-    usedSlots += picked.size;
+    usedWeight += getRelicWeight(picked);
   }
 
   // Fallback safety if empty
   if (chosenDefs.length === 0) {
     chosenDefs.push(RELICS.relogio_bolso, RELICS.isqueiro_latao);
-    usedSlots = 2;
+    usedWeight = 2;
   }
 
-  // Center the chosen pieces on the 8-slot board without overlap
-  const startOffset = Math.max(0, Math.floor((8 - usedSlots) / 2));
+  // Center the chosen 1-slot pieces on the 5-slot board without overlap
+  const startOffset = Math.max(0, Math.floor((BOARD_SLOTS - chosenDefs.length) / 2));
   const board = [];
   let cursor = startOffset;
 
   for (const def of chosenDefs) {
-    if (cursor + def.size > 8) break;
+    if (cursor >= BOARD_SLOTS) break;
     board.push({
       slot: cursor,
       id: def.id,

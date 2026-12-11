@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "defaults": {
+    "stateMachine": "CardStateMachine",
+    "width": 384,
+    "height": 512,
+    "idleFps": 30,
+    "activeFps": 60
+  },
+  "cards": {}
+}
+

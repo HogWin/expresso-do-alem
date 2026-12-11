@@ -1,6 +1,13 @@
 // Relics, Sigils, Passengers, and Events for Expresso do Além
 
 export const TIERS = ['Bronze', 'Prata', 'Ouro'];
+export const BOARD_SLOTS = 5;
+export const MAX_BOARD_WEIGHT = 8;
+
+export function getRelicWeight(defOrId) {
+  const def = typeof defOrId === 'string' ? RELICS[defOrId] : defOrId;
+  return def?.weight || 1;
+}
 
 export const SIGILS = {
   pressa: {
@@ -131,6 +138,8 @@ export const RELICS = {
     id: 'relogio_bolso',
     name: 'Relógio Parado',
     size: 1,
+
+    weight: 1,
     tag: 'Tempo',
     cooldown: 3.0,
     cost: 4,
@@ -150,6 +159,8 @@ export const RELICS = {
     id: 'isqueiro_latao',
     name: 'Isqueiro de Latão',
     size: 1,
+
+    weight: 1,
     tag: 'Chama',
     cooldown: 2.8,
     cost: 4,
@@ -169,6 +180,8 @@ export const RELICS = {
     id: 'frasco_lagrimas',
     name: 'Frasco de Lágrimas',
     size: 1,
+
+    weight: 1,
     tag: 'Miasma',
     cooldown: 3.2,
     cost: 4,
@@ -188,6 +201,8 @@ export const RELICS = {
     id: 'chave_quarto13',
     name: 'Chave do Quarto 13',
     size: 1,
+
+    weight: 1,
     tag: 'Oculto',
     cooldown: 2.5,
     cost: 4,
@@ -207,6 +222,8 @@ export const RELICS = {
     id: 'apito_condutor',
     name: 'Apito de Prata',
     size: 1,
+
+    weight: 1,
     tag: 'Tempo',
     cooldown: 4.5,
     cost: 5,
@@ -226,6 +243,8 @@ export const RELICS = {
     id: 'campainha_hotel',
     name: 'Sineta de Recepção',
     size: 1,
+
+    weight: 1,
     tag: 'Relíquia',
     cooldown: 2.3,
     cost: 4,
@@ -245,6 +264,8 @@ export const RELICS = {
     id: 'bilhete_dourado',
     name: 'Selo de Passagem',
     size: 1,
+
+    weight: 1,
     tag: 'Armadura',
     cooldown: 3.3,
     cost: 4,
@@ -265,6 +286,8 @@ export const RELICS = {
     id: 'bussola_quebrada',
     name: 'Bússola Quebrada',
     size: 1,
+
+    weight: 1,
     tag: 'Relíquia',
     cooldown: 2.4,
     cost: 4,
@@ -284,6 +307,8 @@ export const RELICS = {
     id: 'lamina_latao',
     name: 'Lâmina de Latão',
     size: 1,
+
+    weight: 1,
     tag: 'Oculto',
     cooldown: 1.9,
     cost: 5,
@@ -304,7 +329,9 @@ export const RELICS = {
   gramofone: {
     id: 'gramofone',
     name: 'Gramofone Espectral',
-    size: 2,
+    size: 1,
+
+    weight: 2,
     tag: 'Miasma',
     cooldown: 4.1,
     cost: 6,
@@ -324,7 +351,9 @@ export const RELICS = {
   lanterna_neblina: {
     id: 'lanterna_neblina',
     name: 'Lanterna de Neblina',
-    size: 2,
+    size: 1,
+
+    weight: 2,
     tag: 'Chama',
     cooldown: 3.8,
     cost: 6,
@@ -343,7 +372,9 @@ export const RELICS = {
   mala_diplomatica: {
     id: 'mala_diplomatica',
     name: 'Mala Diplomática',
-    size: 2,
+    size: 1,
+
+    weight: 2,
     tag: 'Armadura',
     cooldown: 3.9,
     cost: 6,
@@ -362,7 +393,9 @@ export const RELICS = {
   picotador_almas: {
     id: 'picotador_almas',
     name: 'Alicate de Almas',
-    size: 2,
+    size: 1,
+
+    weight: 2,
     tag: 'Oculto',
     cooldown: 3.5,
     cost: 6,
@@ -381,7 +414,9 @@ export const RELICS = {
   candelabro_veludo: {
     id: 'candelabro_veludo',
     name: 'Candelabro Carmesim',
-    size: 2,
+    size: 1,
+
+    weight: 2,
     tag: 'Chama',
     cooldown: 4.4,
     cost: 7,
@@ -401,7 +436,9 @@ export const RELICS = {
   espelho_trincado: {
     id: 'espelho_trincado',
     name: 'Espelho de Camarim',
-    size: 2,
+    size: 1,
+
+    weight: 2,
     tag: 'Tempo',
     cooldown: 4.9,
     cost: 7,
@@ -421,7 +458,9 @@ export const RELICS = {
   caixinha_musica: {
     id: 'caixinha_musica',
     name: 'Caixinha de Música',
-    size: 2,
+    size: 1,
+
+    weight: 2,
     tag: 'Relíquia',
     cooldown: 3.7,
     cost: 6,
@@ -441,7 +480,9 @@ export const RELICS = {
   caldeira_instavel: {
     id: 'caldeira_instavel',
     name: 'Caldeira Instável',
-    size: 2,
+    size: 1,
+
+    weight: 2,
     tag: 'Chama',
     cooldown: 3.4,
     cost: 6,
@@ -463,7 +504,9 @@ export const RELICS = {
   bau_acorrentado: {
     id: 'bau_acorrentado',
     name: 'Baú Acorrentado',
-    size: 3,
+    size: 1,
+
+    weight: 3,
     tag: 'Armadura',
     cooldown: 5.8,
     cost: 9,
@@ -483,7 +526,9 @@ export const RELICS = {
   relogio_carrilhao: {
     id: 'relogio_carrilhao',
     name: 'Relógio de Carrilhão',
-    size: 3,
+    size: 1,
+
+    weight: 3,
     tag: 'Tempo',
     cooldown: 5.9,
     cost: 9,
@@ -503,7 +548,9 @@ export const RELICS = {
   orgao_tubos: {
     id: 'orgao_tubos',
     name: 'Órgão dos Suspiros',
-    size: 3,
+    size: 1,
+
+    weight: 3,
     tag: 'Miasma',
     cooldown: 5.3,
     cost: 9,
@@ -523,7 +570,9 @@ export const RELICS = {
   locomotiva_miniatura: {
     id: 'locomotiva_miniatura',
     name: 'Locomotiva em Miniatura',
-    size: 3,
+    size: 1,
+
+    weight: 3,
     tag: 'Chama',
     cooldown: 4.6,
     cost: 9,
@@ -543,7 +592,9 @@ export const RELICS = {
   urna_obsidiana: {
     id: 'urna_obsidiana',
     name: 'Urna de Obsidiana',
-    size: 3,
+    size: 1,
+
+    weight: 3,
     tag: 'Oculto',
     cooldown: 5.1,
     cost: 9,
@@ -563,7 +614,9 @@ export const RELICS = {
   vitrola_imperial: {
     id: 'vitrola_imperial',
     name: 'Vitrola Imperial',
-    size: 3,
+    size: 1,
+
+    weight: 3,
     tag: 'Relíquia',
     cooldown: 5.2,
     cost: 9,
@@ -583,7 +636,9 @@ export const RELICS = {
   pacto_maquinista: {
     id: 'pacto_maquinista',
     name: 'Pacto do Maquinista',
-    size: 3,
+    size: 1,
+
+    weight: 3,
     tag: 'Oculto',
     cooldown: 4.8,
     cost: 9,
@@ -604,6 +659,8 @@ export const RELICS = {
     id: 'cinzeiro_prata',
     name: 'Cinzeiro de Prata',
     size: 1,
+
+    weight: 1,
     tag: 'Miasma',
     cooldown: 3.4,
     cost: 4,
@@ -622,7 +679,9 @@ export const RELICS = {
   diario_maquinista: {
     id: 'diario_maquinista',
     name: 'Diário de Bordo',
-    size: 2,
+    size: 1,
+
+    weight: 2,
     tag: 'Relíquia',
     cooldown: 3.8,
     cost: 6,
@@ -641,7 +700,9 @@ export const RELICS = {
   sinete_condutor: {
     id: 'sinete_condutor',
     name: 'Sinete do Condutor',
-    size: 2,
+    size: 1,
+
+    weight: 2,
     tag: 'Oculto',
     cooldown: 4.2,
     cost: 7,
@@ -663,6 +724,8 @@ export const RELICS = {
     id: 'bilhete_rasgado',
     name: 'Bilhete Rasgado',
     size: 1,
+
+    weight: 1,
     tag: 'Oculto',
     cooldown: 4.5,
     cost: 0,
@@ -683,6 +746,8 @@ export const RELICS = {
     id: 'corrente_enferrujada',
     name: 'Corrente Enferrujada',
     size: 1,
+
+    weight: 1,
     tag: 'Armadura',
     cooldown: 4.0,
     cost: 0,
@@ -704,6 +769,8 @@ export const RELICS = {
     id: 'ampulheta_vazia',
     name: 'Ampulheta Vazia',
     size: 1,
+
+    weight: 1,
     tag: 'Tempo',
     cooldown: 5.0,
     cost: 0,
@@ -864,17 +931,17 @@ export const PASSENGERS = [
       phase2Quote: '“O véu se rasga em pranto tóxico! Respire fundo se conseguir...”'
     },
     board: [
-      { slot: 1, id: 'relogio_bolso', tier: 0 },
-      { slot: 2, id: 'gramofone', tier: 0 },
-      { slot: 4, id: 'frasco_lagrimas', tier: 0 },
-      { slot: 6, id: 'campainha_hotel', tier: 0 }
+      { slot: 0, id: 'relogio_bolso', tier: 0 },
+      { slot: 1, id: 'gramofone', tier: 0 },
+      { slot: 2, id: 'frasco_lagrimas', tier: 0 },
+      { slot: 3, id: 'campainha_hotel', tier: 0 }
     ],
     altBoard: [
       { slot: 0, id: 'frasco_lagrimas', tier: 0 },
       { slot: 1, id: 'gramofone', tier: 0 },
-      { slot: 3, id: 'relogio_bolso', tier: 0 },
-      { slot: 4, id: 'caixinha_musica', tier: 0 },
-      { slot: 6, id: 'bussola_quebrada', tier: 0 }
+      { slot: 2, id: 'relogio_bolso', tier: 0 },
+      { slot: 3, id: 'caixinha_musica', tier: 0 },
+      { slot: 4, id: 'bussola_quebrada', tier: 0 }
     ]
   },
   {
@@ -896,15 +963,15 @@ export const PASSENGERS = [
       { slot: 0, id: 'campainha_hotel', tier: 1 },
       { slot: 1, id: 'relogio_bolso', tier: 1 },
       { slot: 2, id: 'espelho_trincado', tier: 0 },
-      { slot: 4, id: 'apito_condutor', tier: 0 },
-      { slot: 6, id: 'chave_quarto13', tier: 0, sigil: 'pressa' }
+      { slot: 3, id: 'apito_condutor', tier: 0 },
+      { slot: 4, id: 'chave_quarto13', tier: 0, sigil: 'pressa' }
     ],
     altBoard: [
       { slot: 0, id: 'apito_condutor', tier: 1 },
       { slot: 1, id: 'espelho_trincado', tier: 0 },
-      { slot: 3, id: 'relogio_bolso', tier: 1, sigil: 'geada' },
-      { slot: 4, id: 'campainha_hotel', tier: 1 },
-      { slot: 5, id: 'picotador_almas', tier: 0 }
+      { slot: 2, id: 'relogio_bolso', tier: 1, sigil: 'geada' },
+      { slot: 3, id: 'campainha_hotel', tier: 1 },
+      { slot: 4, id: 'picotador_almas', tier: 0 }
     ]
   },
   {
@@ -925,15 +992,15 @@ export const PASSENGERS = [
     board: [
       { slot: 0, id: 'isqueiro_latao', tier: 1 },
       { slot: 1, id: 'lanterna_neblina', tier: 1 },
-      { slot: 3, id: 'candelabro_veludo', tier: 0 },
-      { slot: 5, id: 'mala_diplomatica', tier: 1 }
+      { slot: 2, id: 'candelabro_veludo', tier: 0 },
+      { slot: 3, id: 'mala_diplomatica', tier: 1 }
     ],
     altBoard: [
       { slot: 0, id: 'bilhete_dourado', tier: 1 },
       { slot: 1, id: 'mala_diplomatica', tier: 1 },
-      { slot: 3, id: 'caldeira_instavel', tier: 1 },
-      { slot: 5, id: 'lanterna_neblina', tier: 1, sigil: 'brasa' },
-      { slot: 7, id: 'isqueiro_latao', tier: 1 }
+      { slot: 2, id: 'caldeira_instavel', tier: 1 },
+      { slot: 3, id: 'lanterna_neblina', tier: 1, sigil: 'brasa' },
+      { slot: 4, id: 'isqueiro_latao', tier: 1 }
     ]
   },
   {
@@ -954,14 +1021,14 @@ export const PASSENGERS = [
     board: [
       { slot: 0, id: 'frasco_lagrimas', tier: 1, sigil: 'pressa' },
       { slot: 1, id: 'orgao_tubos', tier: 1 },
-      { slot: 4, id: 'picotador_almas', tier: 1 },
-      { slot: 6, id: 'chave_quarto13', tier: 1, sigil: 'eco' }
+      { slot: 2, id: 'picotador_almas', tier: 1 },
+      { slot: 3, id: 'chave_quarto13', tier: 1, sigil: 'eco' }
     ],
     altBoard: [
       { slot: 0, id: 'gramofone', tier: 1, sigil: 'pressa' },
-      { slot: 2, id: 'orgao_tubos', tier: 1 },
-      { slot: 5, id: 'candelabro_veludo', tier: 1 },
-      { slot: 7, id: 'frasco_lagrimas', tier: 1, sigil: 'eco' }
+      { slot: 1, id: 'orgao_tubos', tier: 1 },
+      { slot: 2, id: 'candelabro_veludo', tier: 1 },
+      { slot: 3, id: 'frasco_lagrimas', tier: 1, sigil: 'eco' }
     ]
   },
   {
@@ -982,15 +1049,15 @@ export const PASSENGERS = [
     board: [
       { slot: 0, id: 'apito_condutor', tier: 2 },
       { slot: 1, id: 'relogio_carrilhao', tier: 1, sigil: 'brasa' },
-      { slot: 4, id: 'picotador_almas', tier: 2 },
-      { slot: 6, id: 'isqueiro_latao', tier: 2 },
-      { slot: 7, id: 'relogio_bolso', tier: 2 }
+      { slot: 2, id: 'picotador_almas', tier: 2 },
+      { slot: 3, id: 'isqueiro_latao', tier: 2 },
+      { slot: 4, id: 'relogio_bolso', tier: 2 }
     ],
     altBoard: [
       { slot: 0, id: 'lamina_latao', tier: 2, sigil: 'dreno' },
       { slot: 1, id: 'relogio_carrilhao', tier: 1, sigil: 'eco' },
-      { slot: 4, id: 'bau_acorrentado', tier: 1, sigil: 'bastiao' },
-      { slot: 7, id: 'apito_condutor', tier: 2 }
+      { slot: 2, id: 'bau_acorrentado', tier: 1, sigil: 'bastiao' },
+      { slot: 3, id: 'apito_condutor', tier: 2 }
     ]
   }
 ];

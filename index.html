@@ -65,6 +65,7 @@
       <button id="btn-camera" class="icon-btn" title="Alternar Ângulo de Câmera (Mesa / Cabine / Tabuleiro)">🎥 Visão</button>
       <button id="btn-audio" class="icon-btn" title="Ativar/Silenciar Som">🔊 Som</button>
       <button id="btn-help" class="icon-btn" title="Guia de Regras">? Guia</button>
+      <button id="btn-godmode" class="icon-btn godmode-btn" title="God Mode (Testes): catálogo completo de cartas para colocar na mesa (Atalho: G)">🛠 Testes</button>
     </div>
   </header>
 
@@ -133,21 +134,6 @@
       </div>
       <p id="map-subtitle">Selecione uma cabine de entrada para iniciar sua travessia.</p>
       <div id="map-modifier-badge" class="map-modifier-badge hidden" title=""></div>
-    </div>
-    <div id="map-body" class="map-body"></div>
-  </section>
-
-  <!-- Procedural Wagon Map Panel (Aged-Paper Art Deco Itinerary) -->
-  <section id="map-panel" class="hidden">
-    <div class="map-header">
-      <div class="encounter-title-row">
-        <div>
-          <div class="map-eyebrow">MANIFESTO DA LINHA NOTURNA</div>
-          <h2 id="map-title">ITINERÁRIO DO VAGÃO I</h2>
-        </div>
-        <button id="btn-toggle-map" class="icon-btn">👁 Ver Mesa 3D</button>
-      </div>
-      <p id="map-subtitle">Selecione uma cabine de entrada para iniciar sua travessia.</p>
     </div>
     <div id="map-body" class="map-body"></div>
   </section>
@@ -234,6 +220,44 @@
     </div>
   </div>
 
+  <!-- God Mode / QA Card Spawner Overlay -->
+  <div id="godmode-overlay" class="modal-overlay hidden">
+    <div class="godmode-modal">
+      <div class="deco-corner tl"></div>
+      <div class="deco-corner tr"></div>
+      <div class="deco-corner bl"></div>
+      <div class="deco-corner br"></div>
+
+      <div class="gm-header">
+        <div class="gm-title-wrap">
+          <span class="gm-eyebrow">MODO DE TESTES · GOD MODE</span>
+          <h2 class="gm-title">Catálogo de Cartas (30)</h2>
+        </div>
+        <div class="gm-header-actions">
+          <span id="gm-slots-badge" class="gm-slots-badge">Mesa: 0 / 8 slots</span>
+          <button id="btn-gm-test-attack" class="icon-btn gm-accent-btn" title="Fecha o painel e dispara a animação de ataque em todas as cartas da mesa">⚡ Testar Ataque</button>
+          <button id="btn-gm-clear-board" class="icon-btn" title="Remove todas as cartas da sua mesa">🧹 Limpar Mesa</button>
+          <button id="btn-gm-add-obols" class="icon-btn" title="Adiciona +50 Óbolos">◈ +50</button>
+          <button id="btn-gm-close" class="icon-btn" title="Fechar (Esc ou G)">✕ Fechar</button>
+        </div>
+      </div>
+
+      <div class="gm-toolbar">
+        <input id="gm-search" class="gm-search" type="text" placeholder="Buscar por nome, ID (.riv) ou tag..." autocomplete="off" />
+        <select id="gm-tier-select" class="gm-select" title="Raridade (Tier) da carta gerada">
+          <option value="0">Tier: Bronze</option>
+          <option value="1">Tier: Prata</option>
+          <option value="2">Tier: Ouro</option>
+        </select>
+        <select id="gm-sigil-select" class="gm-select" title="Sigilo gravado na carta gerada"></select>
+      </div>
+
+      <div id="gm-filters" class="gm-filters"></div>
+      <div id="gm-status" class="gm-status">Escolha uma carta para colocar direto na mesa 3D.</div>
+      <div id="gm-grid" class="gm-grid"></div>
+    </div>
+  </div>
+
   <!-- Detailed Relic Tooltip -->
   <aside id="relic-tooltip" class="hidden"></aside>
 
@@ -271,8 +295,8 @@
       </p>
       <div class="rules-grid">
         <div class="rule-box">
-          <h3>⚖ Tabuleiro de 8 Slots</h3>
-          <p>Relíquias ocupam <strong>1, 2 ou 3 espaços</strong> na mesa 3D. Em combate, cada peça carrega seu próprio <em>Cooldown</em> em tempo real e ativa sozinha.</p>
+          <h3>⚖ Tabuleiro de 5 Slots</h3>
+          <p>Posicione até <strong>5 cartas</strong> na mesa 3D respeitando o limite de <strong>Carga (⚖8)</strong>. Em combate, cada peça carrega seu próprio <em>Cooldown</em> em tempo real e ativa sozinha.</p>
         </div>
         <div class="rule-box">
           <h3>⚡ Adjacência & Fusão</h3>

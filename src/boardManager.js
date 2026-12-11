@@ -1,6 +1,10 @@
 // Board & Stash placement, collision, swap, and merge-lookup logic
 
-import { RELICS } from './data.js';
+import { RELICS, BOARD_SLOTS, MAX_BOARD_WEIGHT, getRelicWeight } from './data.js';
+
+export function getBoardWeight(board) {
+  return (board || []).reduce((sum, entry) => sum + getRelicWeight(entry.instance?.id), 0);
+}
 
 export function findInstanceByUid(state, uid) {
   for (const e of state.board) {
@@ -70,7 +74,7 @@ export function getOverlappingBoardEntries(board, slot, size, ignoreUid = null) 
 
 export function findFreeBoardSlot(board, size, preferredSlot = 0) {
   const candidates = [];
-  for (let s = 0; s <= 8 - size; s++) {
+  for (let s = 0; s <= BOARD_SLOTS - size; s++) {
     if (getOverlappingBoardEntries(board, s, size).length === 0) {
       candidates.push(s);
     }
@@ -82,8 +86,8 @@ export function findFreeBoardSlot(board, size, preferredSlot = 0) {
 
 export function placeOnBoard(state, instance, rawSlot) {
   const size = RELICS[instance.id].size;
-  const slot = Math.max(0, Math.min(8 - size, rawSlot));
-  if (slot < 0 || slot + size > 8) return { ok: false, reason: 'invalid_slot' };
+  const slot = Math.max(0, Math.min(BOARD_SLOTS - size, rawSlot));
+  if (slot < 0 || slot + size > BOARD_SLOTS) return { ok: false, reason: 'invalid_slot' };
 
   // Snapshot for atomic rollback if displaced items cannot fit
   const prevBoard = state.board.map((e) => ({ slot: e.slot, instance: e.instance }));
@@ -157,6 +161,12 @@ export function placeOnBoard(state, instance, rawSlot) {
     state.board = prevBoard;
     state.stash = prevStash;
     return { ok: false, reason: 'no_space' };
+  }
+
+  if (getBoardWeight(state.board) > MAX_BOARD_WEIGHT) {
+    state.board = prevBoard;
+    state.stash = prevStash;
+    return { ok: false, reason: 'over_weight' };
   }
 
   state.board.sort((a, b) => a.slot - b.slot);

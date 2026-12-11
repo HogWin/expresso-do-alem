@@ -702,6 +702,7 @@ export class CombatEngine {
   }
 
   healActor(actor, amount, fromItem = null) {
+    if (this.finished || actor.hp <= 0 || amount <= 0) return;
     const before = actor.hp;
     actor.hp = Math.min(actor.maxHp, actor.hp + Math.round(amount));
     const gained = actor.hp - before;

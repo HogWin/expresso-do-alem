@@ -1,6 +1,6 @@
 // Pure localStorage persistence & validation for Expresso do Além (v1 -> v2 migration)
 
-import { RELICS, SIGILS } from './data.js';
+import { RELICS, SIGILS, BOARD_SLOTS } from './data.js';
 import { MAP_NODE_TYPES } from './mapGenerator.js';
 import { getEventById } from './events.js';
 import { getWagonModifierById } from './wagonModifiers.js';
@@ -54,8 +54,8 @@ function isValidEnemyDef(enemy) {
     if (!entry || typeof entry !== 'object') return false;
     const def = RELICS[entry.id];
     if (!def) return false;
-    if (!Number.isInteger(entry.slot) || entry.slot < 0 || entry.slot > 7) return false;
-    if (entry.slot + def.size > 8) return false;
+    if (!Number.isInteger(entry.slot) || entry.slot < 0 || entry.slot >= BOARD_SLOTS) return false;
+    if (entry.slot + def.size > BOARD_SLOTS) return false;
     if (!Number.isInteger(entry.tier) || entry.tier < 0 || entry.tier > 2) return false;
     if (entry.sigil !== null && entry.sigil !== undefined && !(typeof entry.sigil === 'string' && SIGILS[entry.sigil])) {
       return false;
@@ -138,8 +138,8 @@ export function loadSavedRun() {
     for (const entry of data.board) {
       if (!entry || !isValidInstance(entry.instance)) return null;
       const size = RELICS[entry.instance.id].size;
-      if (!Number.isInteger(entry.slot) || entry.slot < 0 || entry.slot > 7) return null;
-      if (entry.slot + size > 8) return null;
+      if (!Number.isInteger(entry.slot) || entry.slot < 0 || entry.slot >= BOARD_SLOTS) return null;
+      if (entry.slot + size > BOARD_SLOTS) return null;
       for (let s = entry.slot; s < entry.slot + size; s++) {
         if (occupiedSlots.has(s)) return null;
         occupiedSlots.add(s);

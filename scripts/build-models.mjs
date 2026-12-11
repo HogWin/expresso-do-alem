@@ -30,8 +30,6 @@ function findBlenderExecutable() {
       'D:\\SteamLibrary\\steamapps\\common\\Blender',
       path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Blender Foundation'),
       path.join(process.env.USERPROFILE || '', 'scoop', 'apps', 'blender', 'current'),
-      'D:\\Felipe',
-      'D:\\Felipe\\Blender',
       'C:\\Blender',
       'D:\\Blender',
     ];

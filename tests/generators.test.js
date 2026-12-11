@@ -44,7 +44,7 @@ describe('Procedural Generators — Map & Enemy Encounters', () => {
     }
   });
 
-  it('generates 100 enemy encounters across wagons 1..5 within 8 slots, no overlap, no cursed cards', () => {
+  it('generates 100 enemy encounters across wagons 1..5 within 5 slots, no overlap, no cursed cards', () => {
     for (let i = 0; i < 100; i++) {
       const wagon = (i % 5) + 1;
       const isElite = i % 2 === 1;
@@ -52,12 +52,13 @@ describe('Procedural Generators — Map & Enemy Encounters', () => {
       const occupied = new Set();
 
       expect(enc.board.length).toBeGreaterThan(0);
+      expect(enc.board.length).toBeLessThanOrEqual(5);
       for (const entry of enc.board) {
         const def = RELICS[entry.id];
         expect(def).toBeDefined();
         expect(def.cursed).toBeFalsy();
         expect(entry.slot).toBeGreaterThanOrEqual(0);
-        expect(entry.slot + def.size).toBeLessThanOrEqual(8);
+        expect(entry.slot + def.size).toBeLessThanOrEqual(5);
         for (let s = entry.slot; s < entry.slot + def.size; s++) {
           expect(occupied.has(s)).toBe(false);
           occupied.add(s);

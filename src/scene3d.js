@@ -1,17 +1,29 @@
 // Three.js 3D Art Deco Train Cabin, Mahogany Slot Board, Conductor & Tactile Relics
 
 import * as THREE from 'three';
-import { RELICS } from './data.js';
-import { renderInscryptionCardCanvas } from './card2d.js';
+import { RELICS, BOARD_SLOTS, hasSigilResonance } from './data.js';
+import {
+  renderInscryptionCardCanvas,
+  loadCardArtManifest,
+  subscribeCardArtLoaded
+} from './card2d.js';
 import { loadPropModel } from './assetLoader.js';
+import { RiveCardManager } from './riveCardManager.js';
+import { LiveCardVfxManager } from './cardLiveVfx.js';
+import {
+  killAllCardAnimations,
+  playCardAttackAnimation,
+  playCardHitAnimation
+} from './cardAnimations.js';
 
-const SLOT_STEP = 0.88;
-const SLOT_W = 0.80;
-const SLOT_D = 1.14;
-const BOARD_START_X = -3.5 * SLOT_STEP; // -3.08
+// 5 larger Inscryption-style vertical card slots (exact 3:4 portrait proportion, centered inside the brass frame)
+const SLOT_STEP = 1.32;
+const SLOT_W = 1.04;
+const SLOT_D = 1.38;
+const BOARD_START_X = -((BOARD_SLOTS - 1) * 0.5) * SLOT_STEP; // -2.64
 const BOARD_OFFSET_X = -0.58;
-const PLAYER_Z = 1.04;
-const ENEMY_Z = -0.78;
+const PLAYER_Z = 0.95;
+const ENEMY_Z = -0.69;
 
 const OUTSIDE_BIOMES = [
   {
@@ -74,16 +86,19 @@ export class CabinScene3D {
     this.scene.fog = new THREE.FogExp2(0x0b0f1c, 0.017);
 
     this.camera = new THREE.PerspectiveCamera(
-      46,
+      52,
       window.innerWidth / window.innerHeight,
       0.1,
       155
     );
 
     this.cameraModes = [
-      { pos: new THREE.Vector3(-0.18, 3.78, 4.42), look: new THREE.Vector3(-0.32, 0.38, -0.58) },
-      { pos: new THREE.Vector3(-0.42, 5.35, 2.28), look: new THREE.Vector3(-0.42, 0.0, 0.13) },
-      { pos: new THREE.Vector3(0.28, 2.35, 3.88), look: new THREE.Vector3(-0.36, 1.12, -3.05) }
+      // 0: Visão Mesa (equilibrada: 8 slots 1:1 sem distorção, sineta, bilhete, óbolos e Bilheteiro)
+      { pos: new THREE.Vector3(-0.26, 4.18, 4.92), look: new THREE.Vector3(-0.36, 0.24, -0.22), fov: 52 },
+      // 1: Visão Tática (de cima: leitura limpa de todo o tabuleiro e props laterais)
+      { pos: new THREE.Vector3(-0.44, 5.75, 2.48), look: new THREE.Vector3(-0.44, 0.0, 0.14), fov: 52 },
+      // 2: Visão Cabine (foco cinematográfico no Bilheteiro e na mesa)
+      { pos: new THREE.Vector3(0.24, 2.42, 4.05), look: new THREE.Vector3(-0.36, 1.08, -2.95), fov: 50 }
     ];
     this.cameraModeIndex = 0;
     this.mouseNDC = new THREE.Vector2(0, 0);
@@ -98,6 +113,20 @@ export class CabinScene3D {
     this.renderer.toneMappingExposure = 1.18;
     container.appendChild(this.renderer.domElement);
 
+    // WebGL context-loss resilience
+    this.contextLost = false;
+    this.renderer.domElement.addEventListener('webglcontextlost', (ev) => {
+      ev.preventDefault();
+      this.contextLost = true;
+      this.riveCards?.setPaused(true);
+      this.liveCardVfx?.setPaused(true);
+    }, false);
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      this.riveCards?.setPaused(this.exploring || document.hidden);
+      this.liveCardVfx?.setPaused(this.exploring || document.hidden);
+    }, false);
+
     this.carriageGroup = new THREE.Group();
     this.scene.add(this.carriageGroup);
 
@@ -108,7 +137,18 @@ export class CabinScene3D {
     this.enemySlotMeshes = [];
     this.relicMeshes = new Map(); // uid -> mesh group
     this.plaqueTextureCache = new Map(); // cacheKey -> THREE.CanvasTexture
+    this.riveCards = new RiveCardManager();
+    this.riveCards.loadManifest();
+    this.liveCardVfx = new LiveCardVfxManager();
+    loadCardArtManifest();
+    this._unsubCardArt = subscribeCardArtLoaded((relicId) => {
+      this.refreshPlaqueTexturesForRelic(relicId);
+    });
     this.projectiles = [];
+    this.cardSparks = [];
+    this.sharedSparkGeo = new THREE.SphereGeometry(0.022, 6, 6);
+    this.sharedSparkGeo.userData = { shared: true };
+    this.sharedVfxMatCache = new Map(); // colorHex -> shared THREE.MeshBasicMaterial
 
     // Fast targeted raycast arrays (avoids traversing full carriage scene graph!)
     this.boardRaycastTargets = [];
@@ -248,7 +288,7 @@ export class CabinScene3D {
 
   slotFromWorldX(worldX) {
     const raw = Math.round((worldX - (BOARD_OFFSET_X + BOARD_START_X)) / SLOT_STEP);
-    return Math.max(0, Math.min(7, raw));
+    return Math.max(0, Math.min(BOARD_SLOTS - 1, raw));
   }
 
   disposeGroup(grp) {
@@ -261,7 +301,7 @@ export class CabinScene3D {
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of mats) {
         if (!m || m.userData?.shared) continue;
-        if (m.map && !m.map.userData?.cached) {
+        if (m.map && !m.map.userData?.cached && !m.map.userData?.riveOwned && !m.map.userData?.liveVfxOwned) {
           m.map.dispose();
         }
         m.dispose();
@@ -361,9 +401,11 @@ export class CabinScene3D {
     frameBot.position.set(BOARD_OFFSET_X, 0.025, 1.79);
     this.cabinShellGroup.add(frameBot);
 
-    // 8 Player Slots + 8 Enemy Slots
+    // 5 Player Slots + 5 Enemy Slots (larger, crisp 3:4 portrait cards)
     const slotGeo = new THREE.BoxGeometry(SLOT_W, 0.035, SLOT_D);
-    for (let i = 0; i < 8; i++) {
+    const slotRimGeo = new THREE.BoxGeometry(SLOT_W + 0.04, 0.02, SLOT_D + 0.04);
+    const slotRimMat = new THREE.MeshStandardMaterial({ color: 0x7c6030, roughness: 0.4, metalness: 0.7 });
+    for (let i = 0; i < BOARD_SLOTS; i++) {
       const x = this.slotCenterX(i, 1);
 
       const pMat = new THREE.MeshStandardMaterial({
@@ -379,11 +421,8 @@ export class CabinScene3D {
       this.carriageGroup.add(pSlot);
       this.playerSlotMeshes.push(pSlot);
 
-      // Subtle brass corner ticks
-      const rim = new THREE.Mesh(
-        new THREE.BoxGeometry(SLOT_W + 0.03, 0.02, SLOT_D + 0.03),
-        new THREE.MeshStandardMaterial({ color: 0x7c6030, roughness: 0.4, metalness: 0.7 })
-      );
+      // Subtle brass corner ticks (shared geometry & material)
+      const rim = new THREE.Mesh(slotRimGeo, slotRimMat);
       rim.position.set(x, 0.012, PLAYER_Z);
       this.carriageGroup.add(rim);
 
@@ -1183,6 +1222,9 @@ export class CabinScene3D {
     this.ticketCanvas.width = 256;
     this.ticketCanvas.height = 128;
     this.ticketTexture = new THREE.CanvasTexture(this.ticketCanvas);
+    this.ticketTexture.colorSpace = THREE.SRGBColorSpace;
+    this.ticketTexture.generateMipmaps = false;
+    this.ticketTexture.minFilter = THREE.LinearFilter;
     const ticketGeo = new THREE.BoxGeometry(0.88, 0.025, 0.50);
     const ticketMat = new THREE.MeshStandardMaterial({
       map: this.ticketTexture,
@@ -1299,12 +1341,13 @@ export class CabinScene3D {
     this.triggerConductorSpeak(0.50, 0.22);
   }
 
-  createPlaqueTexture(def, tier, sigilId) {
+  createPlaqueTexture(def, tier, sigilId, forceRebuild = false) {
     const cacheKey = `card2d_${def.id}_${tier}_${sigilId || 'none'}`;
-    if (this.plaqueTextureCache.has(cacheKey)) {
+    if (!forceRebuild && this.plaqueTextureCache.has(cacheKey)) {
       return this.plaqueTextureCache.get(cacheKey);
     }
 
+    const oldTexture = this.plaqueTextureCache.get(cacheKey);
     const canvas = renderInscryptionCardCanvas(def, tier, sigilId, {
       width: 420,
       height: 560
@@ -1312,16 +1355,53 @@ export class CabinScene3D {
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.anisotropy = 4;
+    tex.colorSpace = THREE.SRGBColorSpace;
     tex.userData = { cached: true };
     this.plaqueTextureCache.set(cacheKey, tex);
+
+    // Explicitly release previous GPU texture to prevent VRAM leaks on async .webp reload
+    if (oldTexture && oldTexture !== tex) {
+      oldTexture.dispose();
+    }
     return tex;
+  }
+
+  refreshPlaqueTexturesForRelic(relicId) {
+    if (!relicId) return;
+    const def = RELICS[relicId];
+    if (!def) return;
+
+    this.liveCardVfx.refreshBaseForRelic(relicId);
+
+    // Invalidate & dispose any cached textures for this relicId that aren't currently bound
+    const prefix = `card2d_${relicId}_`;
+    const activeKeys = new Set();
+
+    for (const [, grp] of this.relicMeshes) {
+      const ud = grp.userData;
+      if (ud.relicId !== relicId || !ud.topMat) continue;
+      if (ud.topMat.map?.userData?.riveOwned || ud.topMat.map?.userData?.liveVfxOwned) continue;
+
+      const key = `card2d_${ud.relicId}_${ud.tier}_${ud.sigil || 'none'}`;
+      activeKeys.add(key);
+      const freshTex = this.createPlaqueTexture(def, ud.tier, ud.sigil, true);
+      ud.topMat.map = freshTex;
+      ud.topMat.needsUpdate = true;
+    }
+
+    for (const [key, oldTex] of [...this.plaqueTextureCache.entries()]) {
+      if (key.startsWith(prefix) && !activeKeys.has(key)) {
+        if (oldTex) oldTex.dispose();
+        this.plaqueTextureCache.delete(key);
+      }
+    }
   }
 
   getSharedCardGeos(size) {
     if (this.sharedCardGeos.has(size)) {
       return this.sharedCardGeos.get(size);
     }
-    const width = size * SLOT_STEP - 0.08;
+    const width = size * SLOT_W - 0.04;
     const depth = SLOT_D - 0.04;
     const cardThickness = 0.026;
     const barW = width - 0.10;
@@ -1341,6 +1421,11 @@ export class CabinScene3D {
   }
 
   syncBoards(playerBoard, enemyBoardEntries, selectedUid = null) {
+    // Stop any in-flight GSAP card animations & detach Rive / Live VFX textures cleanly
+    killAllCardAnimations();
+    this.riveCards.disposeAll();
+    this.liveCardVfx.disposeAll();
+
     // Clear and dispose existing relic meshes cleanly
     for (const [, grp] of this.relicMeshes) {
       this.carriageGroup.remove(grp);
@@ -1348,10 +1433,31 @@ export class CabinScene3D {
     }
     this.relicMeshes.clear();
 
+    // Compute active Synergy 3+ tags per side using DISTINCT relic IDs (matches computeBoardSynergies)
+    const countTagSynergy3 = (entries, isEnemy = false) => {
+      const idsByTag = new Map();
+      for (const entry of entries || []) {
+        const id = isEnemy ? entry.id : entry.instance?.id;
+        const tag = RELICS[id]?.tag;
+        if (!tag) continue;
+        if (!idsByTag.has(tag)) idsByTag.set(tag, new Set());
+        idsByTag.get(tag).add(id);
+      }
+      const glowTags = new Set();
+      for (const [tag, idSet] of idsByTag) {
+        if (idSet.size >= 3) glowTags.add(tag);
+      }
+      return glowTags;
+    };
+
+    const playerSynergy3 = countTagSynergy3(playerBoard, false);
+    const enemySynergy3 = countTagSynergy3(enemyBoardEntries, true);
+
     // Build Player Relics
     for (const entry of playerBoard) {
       const inst = entry.instance;
-      const mesh = this.createRelicGroup(inst.uid, inst.id, inst.tier, inst.sigil, entry.slot, 'player', inst.uid === selectedUid);
+      const hasSynergy3 = playerSynergy3.has(RELICS[inst.id]?.tag);
+      const mesh = this.createRelicGroup(inst.uid, inst.id, inst.tier, inst.sigil, entry.slot, 'player', inst.uid === selectedUid, hasSynergy3);
       this.carriageGroup.add(mesh);
       this.relicMeshes.set(inst.uid, mesh);
     }
@@ -1360,7 +1466,8 @@ export class CabinScene3D {
     if (enemyBoardEntries) {
       for (const entry of enemyBoardEntries) {
         const uid = entry.uid || `enemy_${entry.slot}_${entry.id}`;
-        const mesh = this.createRelicGroup(uid, entry.id, entry.tier || 0, entry.sigil || null, entry.slot, 'enemy', false);
+        const hasSynergy3 = enemySynergy3.has(RELICS[entry.id]?.tag);
+        const mesh = this.createRelicGroup(uid, entry.id, entry.tier || 0, entry.sigil || null, entry.slot, 'enemy', false, hasSynergy3);
         this.carriageGroup.add(mesh);
         this.relicMeshes.set(uid, mesh);
       }
@@ -1369,7 +1476,7 @@ export class CabinScene3D {
     this.rebuildBoardRaycastTargets();
   }
 
-  createRelicGroup(uid, relicId, tier, sigil, slot, side, isSelected) {
+  createRelicGroup(uid, relicId, tier, sigil, slot, side, isSelected, hasSynergy3 = false) {
     const def = RELICS[relicId];
     const { baseGeo, cdTrackGeo, cdFillGeo, iceGeo, selGeo, depth, cardThickness, barW } = this.getSharedCardGeos(def.size);
     const zPos = side === 'player' ? PLAYER_Z : ENEMY_Z;
@@ -1380,11 +1487,18 @@ export class CabinScene3D {
 
     // Flat 2D Card Stock Edges + Inscryption Parchment Face on Top
     const tierEdgeColors = [0x4a2c18, 0x6e7f91, 0xb88928];
+    const isResonant = hasSigilResonance(def, sigil);
+    const hasEdgeGlow = !isSelected && (isResonant || hasSynergy3);
+    const edgeGlowColor = isSelected
+      ? 0x4a320c
+      : (hasEdgeGlow ? new THREE.Color(def.accent || '#f5d88c') : 0x000000);
+
     const sideMat = new THREE.MeshStandardMaterial({
       color: tierEdgeColors[tier] || tierEdgeColors[0],
       roughness: 0.72,
       metalness: 0.15,
-      emissive: isSelected ? 0x4a320c : 0x000000
+      emissive: edgeGlowColor,
+      emissiveIntensity: isSelected ? 1.0 : (hasEdgeGlow ? 0.55 : 0.0)
     });
 
     const plaqueTex = this.createPlaqueTexture(def, tier, sigil);
@@ -1440,13 +1554,37 @@ export class CabinScene3D {
       size: def.size,
       barW,
       baseMesh,
+      sideMat,
+      topMat,
+      hasEdgeGlow,
       cdFill,
       cdFillMat,
       iceBlock,
+      baseX: xPos,
       baseY: isSelected ? 0.11 : 0.035,
+      baseZ: zPos,
       hopTimer: 0,
+      isAnimating: false,
       defaultAccent: new THREE.Color(def.accent)
     };
+
+    // Attach built-in live procedural VFX (e.g. Isqueiro de Latão flame) if available
+    this.liveCardVfx.attachToCardMaterial(uid, relicId, tier, sigil, topMat);
+
+    // Upgrade card face to live Rive CanvasTexture if registered in ./animations/cards/manifest.json
+    // Release procedural LiveCardVfx texture from VRAM once Rive takes over.
+    this.riveCards.attachToCardMaterial(
+      uid,
+      relicId,
+      topMat,
+      {
+        tier,
+        hover: false,
+        frozen: false,
+        haste: false
+      },
+      () => this.liveCardVfx.detach(uid)
+    );
 
     baseMesh.userData = { type: 'relicChild', parentGroup: root };
     return root;
@@ -1471,6 +1609,11 @@ export class CabinScene3D {
         ud.cdFillMat.color.copy(ud.defaultAccent);
       }
     }
+
+    this.riveCards.setInput(item.uid, 'frozen', item.freezeTimer > 0);
+    this.riveCards.setInput(item.uid, 'haste', item.hasteTimer > 0);
+    this.liveCardVfx.setState(item.uid, 'frozen', item.freezeTimer > 0);
+    this.liveCardVfx.setState(item.uid, 'haste', item.hasteTimer > 0);
   }
 
   updateCombatVisuals(combatEngine) {
@@ -1483,21 +1626,75 @@ export class CabinScene3D {
     }
   }
 
-  animateRelicActivation(uid, targetSide, colorHex = '#ffd166') {
+  getSharedVfxMaterial(colorHex = '#ff8c42') {
+    const key = String(colorHex).toLowerCase();
+    if (this.sharedVfxMatCache.has(key)) {
+      return this.sharedVfxMatCache.get(key);
+    }
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex) });
+    mat.userData = { shared: true };
+    this.sharedVfxMatCache.set(key, mat);
+    return mat;
+  }
+
+  spawnCardSparkBurst(worldPos, colorHex = '#ff8c42', count = 10) {
+    const mat = this.getSharedVfxMaterial(colorHex);
+    for (let i = 0; i < count; i++) {
+      const mesh = new THREE.Mesh(this.sharedSparkGeo, mat);
+      mesh.position.set(
+        worldPos.x + (Math.random() - 0.5) * 0.36,
+        worldPos.y + 0.12 + Math.random() * 0.14,
+        worldPos.z + (Math.random() - 0.5) * 0.36
+      );
+      this.carriageGroup.add(mesh);
+      this.cardSparks.push({
+        mesh,
+        vx: (Math.random() - 0.5) * 1.15,
+        vy: 0.95 + Math.random() * 1.35,
+        vz: (Math.random() - 0.5) * 1.15,
+        life: 0,
+        maxLife: 0.42 + Math.random() * 0.35
+      });
+    }
+  }
+
+  animateRelicActivation(uid, targetSide, colorHex = '#ffd166', timeScale = 1.0) {
     const grp = this.relicMeshes.get(uid);
     if (!grp) return;
-    grp.userData.hopTimer = 1.0;
 
-    // Launch glowing arc orb toward target side
-    const start = grp.position.clone().add(new THREE.Vector3(0, 0.45, 0));
-    const endZ = targetSide === 'enemy' ? ENEMY_Z - 0.25 : PLAYER_Z + 0.25;
-    const end = new THREE.Vector3((Math.random() - 0.5) * 1.4, 0.35, endZ);
+    // Fire Rive & built-in Live VFX 'attack' trigger
+    this.riveCards.trigger(uid, 'attack');
+    this.liveCardVfx.trigger(uid, 'attack');
 
-    const orbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex) });
-    const orb = new THREE.Mesh(this.sharedOrbGeo, orbMat);
-    orb.position.copy(start);
-    this.carriageGroup.add(orb);
-    this.projectiles.push({ mesh: orb, start, end, t: 0, speed: 3.6 });
+    // Launch glowing arc orb + 3D ember burst toward target side
+    const spawnOrb = () => {
+      const start = grp.position.clone().add(new THREE.Vector3(0, 0.35, 0));
+      const endZ = targetSide === 'enemy' ? ENEMY_Z - 0.25 : PLAYER_Z + 0.25;
+      const end = new THREE.Vector3((Math.random() - 0.5) * 1.4, 0.35, endZ);
+
+      const orbMat = this.getSharedVfxMaterial(colorHex);
+      const orb = new THREE.Mesh(this.sharedOrbGeo, orbMat);
+      orb.position.copy(start);
+      this.carriageGroup.add(orb);
+      this.projectiles.push({ mesh: orb, start, end, t: 0, speed: 3.6 * Math.max(1, timeScale) });
+
+      const def = RELICS[grp.userData?.relicId];
+      if (def?.tag === 'Chama') {
+        this.spawnCardSparkBurst(grp.position, colorHex, 12);
+      }
+    };
+
+    playCardAttackAnimation(grp, targetSide, {
+      onImpact: spawnOrb,
+      timeScale
+    });
+  }
+
+  animateRelicHit(uid, intensity = 1.0) {
+    const grp = this.relicMeshes.get(uid);
+    if (!grp) return;
+    this.riveCards.trigger(uid, 'hit');
+    playCardHitAnimation(grp, intensity);
   }
 
   triggerImpactShake(heavy = false) {
@@ -1535,16 +1732,17 @@ export class CabinScene3D {
   }
 
   refreshSlotHighlights() {
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < BOARD_SLOTS; i++) {
       const slotMesh = this.playerSlotMeshes[i];
+      if (!slotMesh) continue;
       slotMesh.material.emissive.setHex(0x000000);
       slotMesh.material.color.setHex(0x261116);
     }
     if (this.hoveredSlot !== null && this.selectedPreviewSize > 0 && !this.inCombat) {
-      const fits = this.hoveredSlot + this.selectedPreviewSize <= 8;
+      const fits = this.hoveredSlot + this.selectedPreviewSize <= BOARD_SLOTS;
       for (let k = 0; k < this.selectedPreviewSize; k++) {
         const idx = this.hoveredSlot + k;
-        if (idx < 8) {
+        if (idx < BOARD_SLOTS && this.playerSlotMeshes[idx]) {
           this.playerSlotMeshes[idx].material.emissive.setHex(fits ? 0x2d5a27 : 0x6e1b26);
         }
       }
@@ -1552,14 +1750,14 @@ export class CabinScene3D {
       if (fits && this.selectedAdjacencyMode) {
         const leftIdx = this.hoveredSlot - 1;
         const rightIdx = this.hoveredSlot + this.selectedPreviewSize;
-        if (this.selectedAdjacencyMode === 'both' && leftIdx >= 0) {
+        if (this.selectedAdjacencyMode === 'both' && leftIdx >= 0 && this.playerSlotMeshes[leftIdx]) {
           this.playerSlotMeshes[leftIdx].material.emissive.setHex(0x6b5114);
         }
-        if ((this.selectedAdjacencyMode === 'both' || this.selectedAdjacencyMode === 'right') && rightIdx < 8) {
+        if ((this.selectedAdjacencyMode === 'both' || this.selectedAdjacencyMode === 'right') && rightIdx < BOARD_SLOTS && this.playerSlotMeshes[rightIdx]) {
           this.playerSlotMeshes[rightIdx].material.emissive.setHex(0x6b5114);
         }
       }
-    } else if (this.hoveredSlot !== null && !this.inCombat) {
+    } else if (this.hoveredSlot !== null && !this.inCombat && this.playerSlotMeshes[this.hoveredSlot]) {
       this.playerSlotMeshes[this.hoveredSlot].material.emissive.setHex(0x2c2015);
     }
   }
@@ -2152,10 +2350,26 @@ export class CabinScene3D {
       this.leftHand.rotation.x = Math.sin(t * 2.1) * 0.020;
     }
 
-    // 4. 2D Card Hover Lift, Tilt & Combat Hop Animations
+    // 4. 2D Card Hover Lift, Tilt, Combat Animations & Live/Rive Texture Tick
+    const pauseCardFx = this.exploring || this.contextLost || (typeof document !== 'undefined' && document.hidden);
+    this.riveCards.setPaused(pauseCardFx);
+    this.riveCards.update(dt);
+    this.liveCardVfx.setPaused(pauseCardFx);
+    this.liveCardVfx.update(dt);
+
     for (const [uid, grp] of this.relicMeshes) {
       const ud = grp.userData;
-      const isHovered = this.hoveredRelicData && this.hoveredRelicData.uid === uid && !this.inCombat && !this.exploring;
+      const isHovered = Boolean(this.hoveredRelicData && this.hoveredRelicData.uid === uid && !this.inCombat && !this.exploring);
+      this.riveCards.setInput(uid, 'hover', isHovered);
+      this.liveCardVfx.setState(uid, 'hover', isHovered);
+
+      // Subtle 3D border emissive pulse for Sigil Resonance or Synergy 3+
+      if (ud.hasEdgeGlow && ud.sideMat) {
+        ud.sideMat.emissiveIntensity = 0.42 + Math.sin(t * 2.8 + ud.slot * 0.7) * 0.22;
+      }
+
+      if (ud.isAnimating) continue;
+
       const hoverLift = isHovered ? 0.085 : 0;
       const targetRotX = isHovered ? 0.14 : 0;
 
@@ -2169,13 +2383,30 @@ export class CabinScene3D {
       }
     }
 
-    // 5. Projectiles Arcing Across the Table
+    // 5. Projectiles Arcing Across the Table & 3D Card Attack Sparks
+    for (let i = this.cardSparks.length - 1; i >= 0; i--) {
+      const sp = this.cardSparks[i];
+      sp.life += dt;
+      if (sp.life >= sp.maxLife) {
+        this.carriageGroup.remove(sp.mesh);
+        if (sp.mesh.material && !sp.mesh.material.userData?.shared) sp.mesh.material.dispose();
+        this.cardSparks.splice(i, 1);
+      } else {
+        const p = sp.life / sp.maxLife;
+        sp.mesh.position.x += sp.vx * dt;
+        sp.mesh.position.y += sp.vy * dt;
+        sp.mesh.position.z += sp.vz * dt;
+        sp.vy -= 1.8 * dt;
+        sp.mesh.scale.setScalar(Math.max(0.05, 1 - p * 0.92));
+      }
+    }
+
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.t += dt * p.speed;
       if (p.t >= 1) {
         this.carriageGroup.remove(p.mesh);
-        if (p.mesh.material) p.mesh.material.dispose();
+        if (p.mesh.material && !p.mesh.material.userData?.shared) p.mesh.material.dispose();
         this.projectiles.splice(i, 1);
       } else {
         p.mesh.position.lerpVectors(p.start, p.end, p.t);
@@ -2278,6 +2509,10 @@ export class CabinScene3D {
         this.camera.position.copy(goalPos);
         this.camera.quaternion.copy(goalQuat);
       }
+      if (Math.abs(54 - this.camera.fov) > 0.02) {
+        this.camera.fov += (54 - this.camera.fov) * (1 - Math.exp(-8.5 * dt));
+        this.camera.updateProjectionMatrix();
+      }
     } else {
       // Seated at Table: Check if glancing right toward the Corridor Door!
       const cursorGlancingRight = !this.inCombat &&
@@ -2309,6 +2544,11 @@ export class CabinScene3D {
 
       if (this.camTransition > 0.001) {
         this.camTransition = Math.max(0, this.camTransition - dt * 2.8);
+      }
+      const targetFov = mode.fov || 56;
+      if (Math.abs(targetFov - this.camera.fov) > 0.02) {
+        this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-8.5 * dt));
+        this.camera.updateProjectionMatrix();
       }
       this.camera.position.lerp(basePos, 1 - Math.exp(-8.5 * dt));
       this.camera.lookAt(baseLook);

@@ -47,6 +47,17 @@ export class AudioEngine {
     this.inCombat = active;
   }
 
+  setTabSuspended(hidden) {
+    if (!this.ctx) return;
+    if (hidden) {
+      if (this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      }
+    } else if (!this.muted && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
   startAmbience() {
     // Subtle rhythmic train track clack: ta-tak ... ta-tak
     const tick = () => {

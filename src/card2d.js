@@ -1,6 +1,114 @@
-// 2D Inscryption-Style Card Renderer, Woodcut Ink Artworks & Deep Card Analysis
+// 2D Inscryption-Style Card Renderer, Woodcut Ink Artworks, Async .webp Loader & Deep Card Analysis
 
 import { RELICS, SIGILS, TIERS, hasSigilResonance } from './data.js';
+
+// === ASYNC .WEBP CARD ART LOADER (public/cards/manifest.json) ===
+const CARD_ART_MANIFEST_URL = './cards/manifest.json';
+const CARD_ART_BASE_URL = './cards/';
+
+let artManifest = { cards: {} };
+let artManifestLoaded = false;
+let artManifestPromise = null;
+const cardArtCache = new Map(); // relicId -> { status: 'loading' | 'loaded' | 'missing', img: HTMLImageElement | null }
+const artLoadedListeners = new Set();
+
+export function subscribeCardArtLoaded(listener) {
+  if (typeof listener !== 'function') return () => {};
+  artLoadedListeners.add(listener);
+  return () => artLoadedListeners.delete(listener);
+}
+
+function notifyCardArtLoaded(relicId) {
+  for (const fn of artLoadedListeners) {
+    try {
+      fn(relicId);
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
+export async function loadCardArtManifest() {
+  if (artManifestLoaded) return artManifest;
+  if (artManifestPromise) return artManifestPromise;
+
+  artManifestPromise = (async () => {
+    try {
+      if (typeof fetch !== 'function') {
+        artManifestLoaded = true;
+        return artManifest;
+      }
+      const res = await fetch(CARD_ART_MANIFEST_URL);
+      if (res.ok) {
+        const data = await res.json();
+        artManifest = { cards: data?.cards || {} };
+      }
+    } catch {
+      // Safe offline / Node test fallback
+    } finally {
+      artManifestLoaded = true;
+    }
+
+    // Pre-trigger any cards already registered in manifest
+    for (const relicId of Object.keys(artManifest.cards || {})) {
+      requestCardArt(relicId);
+    }
+    return artManifest;
+  })();
+
+  return artManifestPromise;
+}
+
+export function getCardArtUrl(relicId) {
+  const entry = artManifest.cards?.[relicId];
+  if (!entry) return null;
+  const file = typeof entry === 'string' ? entry : entry.file;
+  if (!file) return null;
+  return file.startsWith('http') || file.startsWith('/') ? file : `${CARD_ART_BASE_URL}${file}`;
+}
+
+export function requestCardArt(relicId) {
+  if (!relicId || typeof Image === 'undefined') return null;
+  const cached = cardArtCache.get(relicId);
+  if (cached) return cached.status === 'loaded' ? cached.img : null;
+
+  const url = getCardArtUrl(relicId);
+  if (!url) return null;
+
+  const record = { status: 'loading', img: null };
+  cardArtCache.set(relicId, record);
+
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    record.status = 'loaded';
+    record.img = img;
+    notifyCardArtLoaded(relicId);
+  };
+  img.onerror = () => {
+    record.status = 'missing';
+    record.img = null;
+  };
+  img.src = url;
+  return null;
+}
+
+export function getLoadedCardArt(relicId) {
+  const cached = cardArtCache.get(relicId);
+  if (cached && cached.status === 'loaded' && cached.img) {
+    return cached.img;
+  }
+  return requestCardArt(relicId);
+}
+
+/**
+ * Helper for tests/tools to inspect or reset the async art cache.
+ */
+export function _setCardArtManifestForTest(manifestObj) {
+  artManifest = { cards: manifestObj?.cards || {} };
+  artManifestLoaded = true;
+  cardArtCache.clear();
+}
 
 export const CARD_LORE_AND_TIPS = {
   relogio_bolso: {
@@ -952,13 +1060,24 @@ export function renderInscryptionCardCanvas(def, tier = 0, sigilId = null, optio
   canvas.height = h;
   const ctx = canvas.getContext('2d');
 
-  // 1. Aged Parchment Base (darker & charred for cursed cards)
-  const parchGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, w * 0.08, w * 0.5, h * 0.5, w * 0.80);
+  // 1. Aged Parchment Base (distinct palettes for Bronze, Prata, Ouro & Cursed)
+  const parchGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, w * 0.08, w * 0.5, h * 0.5, w * 0.82);
   if (def.cursed) {
-    parchGrad.addColorStop(0, '#5a3a45');
-    parchGrad.addColorStop(0.62, '#341e27');
-    parchGrad.addColorStop(1, '#180c12');
+    parchGrad.addColorStop(0, '#5a3642');
+    parchGrad.addColorStop(0.58, '#2d1821');
+    parchGrad.addColorStop(1, '#14080d');
+  } else if (tier === 1) {
+    // Prata: cool moonlit vellum
+    parchGrad.addColorStop(0, '#e5ecf2');
+    parchGrad.addColorStop(0.62, '#b9c6d2');
+    parchGrad.addColorStop(1, '#5d6c7a');
+  } else if (tier >= 2) {
+    // Ouro: luminous gilded ivory parchment
+    parchGrad.addColorStop(0, '#faecc8');
+    parchGrad.addColorStop(0.58, '#dec07c');
+    parchGrad.addColorStop(1, '#7c5a1f');
   } else {
+    // Bronze: warm aged sepia parchment
     parchGrad.addColorStop(0, '#ead8b6');
     parchGrad.addColorStop(0.65, '#c7ab7c');
     parchGrad.addColorStop(1, '#6f5332');
@@ -966,14 +1085,36 @@ export function renderInscryptionCardCanvas(def, tier = 0, sigilId = null, optio
   ctx.fillStyle = parchGrad;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle parchment fibers & wear
-  ctx.strokeStyle = def.cursed ? 'rgba(255, 110, 140, 0.06)' : 'rgba(60, 35, 18, 0.08)';
+  // Subtle parchment fibers, soot flecks & state-specific aging
+  ctx.strokeStyle = def.cursed
+    ? 'rgba(255, 100, 140, 0.08)'
+    : (tier === 1 ? 'rgba(30, 48, 66, 0.07)' : 'rgba(60, 35, 18, 0.08)');
   ctx.lineWidth = 1;
   for (let y = 12; y < h; y += 7) {
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(w, y + ((y % 14) - 7) * 0.35);
     ctx.stroke();
+  }
+
+  // Cursed cards: charred edge vignette & crimson ember cracks
+  if (def.cursed) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(244, 63, 94, 0.28)';
+    ctx.lineWidth = 1.6;
+    const cracks = [
+      [14, 90, 42, 118, 28, 145],
+      [w - 14, 170, w - 46, 194, w - 30, 224],
+      [20, h - 130, 52, h - 110, 38, h - 82]
+    ];
+    for (const [x1, y1, x2, y2, x3, y3] of cracks) {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineTo(x3, y3);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   // Dark Ink Outer Frame + Tier Metal Inner Trim + Ornate Corner Brackets
@@ -985,13 +1126,37 @@ export function renderInscryptionCardCanvas(def, tier = 0, sigilId = null, optio
   const tierBgBadges = ['#3d2010', '#23303d', '#473208'];
   const frameColor = def.cursed ? '#be185d' : (tierBorders[tier] || tierBorders[0]);
   ctx.strokeStyle = frameColor;
-  ctx.lineWidth = 4;
+  ctx.lineWidth = tier >= 2 ? 5 : 4;
   ctx.strokeRect(18, 18, w - 36, h - 36);
 
-  // Inner hairline frame
-  ctx.strokeStyle = 'rgba(26, 15, 12, 0.45)';
-  ctx.lineWidth = 1.5;
+  // Inner hairline frame (double filigree for Prata/Ouro)
+  ctx.strokeStyle = tier >= 2 ? 'rgba(226, 172, 56, 0.65)' : 'rgba(26, 15, 12, 0.45)';
+  ctx.lineWidth = tier >= 1 ? 1.8 : 1.5;
   ctx.strokeRect(23, 23, w - 46, h - 46);
+
+  // Railway Ticket Side Punch Notches (picote ferroviário)
+  const notchY = h * 0.54;
+  for (const nx of [0, w]) {
+    ctx.fillStyle = '#0e0809';
+    ctx.beginPath();
+    ctx.arc(nx, notchY, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = frameColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(nx, notchY, 11, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Cursed charred/torn bite marks along top & bottom edges
+  if (def.cursed) {
+    ctx.fillStyle = '#0d0609';
+    for (const [bx, by, br] of [[w * 0.28, 0, 8], [w * 0.72, h, 9], [w * 0.18, h, 6]]) {
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
   // Ornate Corner Brackets & Rivets
   const corners = [[26, 26, 1, 1], [w - 26, 26, -1, 1], [26, h - 26, 1, -1], [w - 26, h - 26, -1, -1]];
@@ -1026,12 +1191,13 @@ export function renderInscryptionCardCanvas(def, tier = 0, sigilId = null, optio
   ctx.textAlign = 'center';
   ctx.fillText(def.name.toUpperCase(), w * 0.5, 61, w - 72);
 
-  // 3. Sub-Header Meta Bar: Slot Pips (Left), Tier+Tag Pill (Center), Cooldown (Right)
-  const slotPips = '▮'.repeat(def.size) + '▯'.repeat(Math.max(0, 3 - def.size));
+  // 3. Sub-Header Meta Bar: Tactical Weight Pips (Left), Tier+Tag Pill (Center), Cooldown (Right)
+  const wVal = def.weight || 1;
+  const weightPips = '●'.repeat(wVal) + '○'.repeat(Math.max(0, 3 - wVal));
   ctx.font = 'bold 17px monospace';
   ctx.textAlign = 'left';
   ctx.fillStyle = def.cursed ? '#fecdd3' : '#382015';
-  ctx.fillText(`${slotPips} ${def.size}S`, 30, 104);
+  ctx.fillText(`${weightPips} ⚖${wVal}`, 30, 104);
 
   ctx.textAlign = 'center';
   ctx.fillStyle = def.cursed ? '#4c0519' : (tierBgBadges[tier] || tierBgBadges[0]);
@@ -1072,7 +1238,43 @@ export function renderInscryptionCardCanvas(def, tier = 0, sigilId = null, optio
   ctx.lineWidth = 3;
   ctx.strokeRect(artX, artY, artW, artH);
 
-  drawRelicWoodcutArt(ctx, def.model, w * 0.5, artY + artH * 0.5, 86, def.accent);
+  // Draw dedicated .webp illustration if loaded; otherwise fall back to procedural woodcut art
+  const loadedArtImg = getLoadedCardArt(def.id);
+  if (loadedArtImg && loadedArtImg.complete && loadedArtImg.naturalWidth > 0) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(artX + 2, artY + 2, artW - 4, artH - 4);
+    ctx.clip();
+
+    // Aspect-preserving cover crop centered in the illustration window
+    const imgRatio = loadedArtImg.naturalWidth / loadedArtImg.naturalHeight;
+    const boxRatio = (artW - 4) / (artH - 4);
+    let drawW = artW - 4;
+    let drawH = artH - 4;
+    let drawX = artX + 2;
+    let drawY = artY + 2;
+    if (imgRatio > boxRatio) {
+      drawW = drawH * imgRatio;
+      drawX = artX + 2 - (drawW - (artW - 4)) * 0.5;
+    } else {
+      drawH = drawW / imgRatio;
+      drawY = artY + 2 - (drawH - (artH - 4)) * 0.5;
+    }
+    ctx.drawImage(loadedArtImg, drawX, drawY, drawW, drawH);
+
+    // Subtle dark ink edge vignette so the illustration blends with the parchment frame
+    const vig = ctx.createRadialGradient(
+      w * 0.5, artY + artH * 0.5, Math.min(artW, artH) * 0.25,
+      w * 0.5, artY + artH * 0.5, Math.max(artW, artH) * 0.62
+    );
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, 'rgba(12, 6, 8, 0.55)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(artX + 2, artY + 2, artW - 4, artH - 4);
+    ctx.restore();
+  } else {
+    drawRelicWoodcutArt(ctx, def.model, w * 0.5, artY + artH * 0.5, 86, def.accent);
+  }
 
   // 5. Sigil Stamp Patch + Resonance Halo
   const activeSig = sigilId ? SIGILS[sigilId] : null;
@@ -1170,5 +1372,106 @@ function drawStatSeal(ctx, x, y, icon, val, accentHex, boxWidth = 92) {
   ctx.textAlign = 'center';
   ctx.fillText(`${icon}${val}`, x, y + 5, boxWidth - 8);
   ctx.restore();
+}
+
+/**
+ * Draws the official 1924 Art Deco card back ("Expresso do Além — 1924")
+ * for hidden cards, mystery rewards, and narrative events.
+ */
+export function renderCardBackCanvas(options = {}) {
+  const canvas = options.canvas || document.createElement('canvas');
+  const w = options.width || 420;
+  const h = options.height || 560;
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  // Deep obsidian-burgundy railway ticket stock
+  const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.06, w * 0.5, h * 0.5, w * 0.85);
+  bg.addColorStop(0, '#2a1820');
+  bg.addColorStop(0.55, '#170e13');
+  bg.addColorStop(1, '#090507');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Outer ink border + gilded double frame
+  ctx.strokeStyle = '#070405';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(7, 7, w - 14, h - 14);
+
+  ctx.strokeStyle = '#d4af63';
+  ctx.lineWidth = 3.5;
+  ctx.strokeRect(18, 18, w - 36, h - 36);
+
+  ctx.strokeStyle = 'rgba(212, 175, 99, 0.45)';
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(26, 26, w - 52, h - 52);
+
+  // Side railway punch notches
+  for (const nx of [0, w]) {
+    ctx.fillStyle = '#050304';
+    ctx.beginPath();
+    ctx.arc(nx, h * 0.5, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#d4af63';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // Central Art Deco Sunburst & Eclipse Crest
+  const cx = w * 0.5;
+  const cy = h * 0.5;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = 'rgba(212, 175, 99, 0.22)';
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 44, Math.sin(a) * 44);
+    ctx.lineTo(Math.cos(a) * 116, Math.sin(a) * 116);
+    ctx.stroke();
+  }
+
+  // Concentric occult railway rings
+  ctx.strokeStyle = '#d4af63';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.arc(0, 0, 82, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.setLineDash([6, 4]);
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(0, 0, 68, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Eclipse disc
+  ctx.fillStyle = '#090507';
+  ctx.beginPath();
+  ctx.arc(0, 0, 44, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#f5d88c';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  ctx.fillStyle = '#f5d88c';
+  ctx.font = 'bold 28px Georgia, "Cinzel", serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('✦', 0, 10);
+  ctx.restore();
+
+  // Top & Bottom Art Deco Typography
+  ctx.fillStyle = '#f0d28b';
+  ctx.font = 'bold 22px Georgia, "Cinzel", serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('EXPRESSO DO ALÉM', cx, 88);
+
+  ctx.fillStyle = 'rgba(240, 210, 139, 0.75)';
+  ctx.font = 'bold 14px monospace';
+  ctx.fillText('— LINHA NOTURNA · 1924 —', cx, h - 66);
+
+  return canvas;
 }
 

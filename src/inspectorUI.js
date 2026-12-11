@@ -23,7 +23,7 @@ export function createInspectorUI({ dom, audio, getCombat, getCurrentPassenger }
   }
 
   function positionTooltip(x, y) {
-    const left = Math.min(window.innerWidth - 305, x + 16);
+    const left = Math.max(14, Math.min(window.innerWidth - 305, x + 16));
     const top = Math.max(14, Math.min(window.innerHeight - 210, y - 40));
     dom.tooltip.style.left = `${left}px`;
     dom.tooltip.style.top = `${top}px`;
@@ -233,6 +233,7 @@ export function createInspectorUI({ dom, audio, getCombat, getCurrentPassenger }
   });
   dom.inspectorStage.addEventListener('pointermove', (ev) => {
     const rect = dom.inspectorCanvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
     const nx = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
     const ny = ((ev.clientY - rect.top) / rect.height) * 2 - 1;
     dom.inspectorCanvas.style.transform = `rotateY(${(nx * 14).toFixed(2)}deg) rotateX(${(-ny * 12).toFixed(2)}deg) scale(1.02)`;

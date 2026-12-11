@@ -169,5 +169,18 @@ describe('CombatEngine — Core Rules, Edge Cases, Bosses & Synergies', () => {
     c.triggerItemEffect(c.player, c.enemy, sinete, false);
     expect(c.enemy.hp).toBe(6);
   });
+
+  it('does not resurrect an actor killed by selfDamage via dreno sigil in the same cast', () => {
+    const c = new CombatEngine({
+      playerMaxHp: 100,
+      playerBoard: [{ slot: 0, id: 'lamina_latao', tier: 0, sigil: 'dreno' }],
+      enemyDef: { name: 'Dummy', hp: 100, board: [{ slot: 0, id: 'relogio_bolso', tier: 0 }] }
+    });
+
+    c.player.hp = 3; // lamina_latao deals 5 selfDamage
+    const lamina = c.player.items[0];
+    c.triggerItemEffect(c.player, c.enemy, lamina, false);
+    expect(c.player.hp).toBe(0);
+  });
 });
 

@@ -58,10 +58,3 @@ export async function loadModel(url, shadowOpts = {}, fallbackUrl = null) {
 export function loadPropModel(name, shadowOpts) {
   return loadModel(`./models/props/${name}.glb`, shadowOpts);
 }
-
-/**
- * Load a relic model from `./models/relics/<modelType>.glb`.
- */
-export function loadRelicModel(modelType, shadowOpts) {
-  return loadModel(`./models/relics/${modelType}.glb`, shadowOpts);
-}

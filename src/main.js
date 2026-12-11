@@ -8,6 +8,9 @@ import {
   CURSED_RELIC_IDS,
   SIGILS,
   TIERS,
+  BOARD_SLOTS,
+  MAX_BOARD_WEIGHT,
+  getRelicWeight,
   PASSENGERS,
   CARD_STORY_META,
   hasSigilResonance,
@@ -31,11 +34,14 @@ import {
   previewMergeTier as previewMergeInState,
   getOverlappingBoardEntries as getOverlapsOnBoard,
   findFreeBoardSlot as findFreeSlotOnBoard,
-  placeOnBoard as placeOnBoardInState
+  placeOnBoard as placeOnBoardInState,
+  getBoardWeight
 } from './boardManager.js';
 import { createInspectorUI } from './inspectorUI.js';
 import { generateWagonMap, getReachableNodeIds } from './mapGenerator.js';
 import { createMapUI } from './mapUI.js';
+import { createGodModeUI } from './godModeUI.js';
+import { playCardPlaceAnimation } from './cardAnimations.js';
 import { generateEnemyEncounter } from './enemyGenerator.js';
 import { pickRandomEvent, getEventById } from './events.js';
 import { getWagonModifier, getWagonModifierById } from './wagonModifiers.js';
@@ -126,6 +132,30 @@ class ExpressoGame {
       toggleBtnEl: this.dom.btnToggleMap,
       onSelectNode: (node) => this.enterMapNode(node)
     });
+    this.godModeUI = createGodModeUI({
+      overlayEl: this.dom.godModeOverlay,
+      gridEl: this.dom.gmGrid,
+      filtersEl: this.dom.gmFilters,
+      searchEl: this.dom.gmSearch,
+      tierSelectEl: this.dom.gmTierSelect,
+      sigilSelectEl: this.dom.gmSigilSelect,
+      slotsBadgeEl: this.dom.gmSlotsBadge,
+      statusEl: this.dom.gmStatus,
+      btnCloseEl: this.dom.btnGmClose,
+      btnClearBoardEl: this.dom.btnGmClearBoard,
+      btnTestAttackEl: this.dom.btnGmTestAttack,
+      btnAddObolsEl: this.dom.btnGmAddObols,
+      getBoardUsedSlots: () => getBoardWeight(this.state.board),
+      onPlaceOnBoard: (relicId, tier, sigilId) => this.godModePlaceCard(relicId, tier, sigilId),
+      onAddToStash: (relicId, tier, sigilId) => this.godModeAddToStash(relicId, tier, sigilId),
+      onClearBoard: () => this.godModeClearBoard(),
+      onTestBoardAttacks: () => this.godModeTestAttacks(),
+      onAddObols: (amount) => this.godModeAddObols(amount),
+      onInspectCard: (relicId, tier, sigilId) => {
+        const previewInst = createRelicInstance(relicId, tier, sigilId);
+        this.openCardInspector(previewInst, { owner: 'Catálogo (God Mode)' });
+      }
+    });
     this.initDragGhost();
 
     this.scene3d = new CabinScene3D(document.getElementById('canvas-container'), {
@@ -161,6 +191,19 @@ class ExpressoGame {
       btnCamera: document.getElementById('btn-camera'),
       btnAudio: document.getElementById('btn-audio'),
       btnHelp: document.getElementById('btn-help'),
+      btnGodMode: document.getElementById('btn-godmode'),
+      godModeOverlay: document.getElementById('godmode-overlay'),
+      gmGrid: document.getElementById('gm-grid'),
+      gmFilters: document.getElementById('gm-filters'),
+      gmSearch: document.getElementById('gm-search'),
+      gmTierSelect: document.getElementById('gm-tier-select'),
+      gmSigilSelect: document.getElementById('gm-sigil-select'),
+      gmSlotsBadge: document.getElementById('gm-slots-badge'),
+      gmStatus: document.getElementById('gm-status'),
+      btnGmClose: document.getElementById('btn-gm-close'),
+      btnGmClearBoard: document.getElementById('btn-gm-clear-board'),
+      btnGmTestAttack: document.getElementById('btn-gm-test-attack'),
+      btnGmAddObols: document.getElementById('btn-gm-add-obols'),
       combatHud: document.getElementById('combat-hud'),
       enemyName: document.getElementById('enemy-name'),
       enemyHpText: document.getElementById('enemy-hp-text'),
@@ -278,6 +321,14 @@ class ExpressoGame {
       this.showHelpModal();
     });
 
+    if (this.dom.btnGodMode) {
+      this.dom.btnGodMode.addEventListener('click', () => {
+        if (!this.canOpenGodMode()) return;
+        if (this.scene3d.exploring) this.setExplorationMode(false, { silent: true });
+        this.godModeUI.toggle();
+      });
+    }
+
     this.dom.btnToggleEncounter.addEventListener('click', () => {
       this.toggleEncounterMinimize();
     });
@@ -321,6 +372,14 @@ class ExpressoGame {
     window.addEventListener('blur', () => {
       this.scene3d.holdingLookRightKey = false;
       this.scene3d.resetMoveKeys();
+    });
+
+    // Pause ambience & card VFX when browser tab is hidden
+    document.addEventListener('visibilitychange', () => {
+      const hidden = document.hidden;
+      this.audio.setTabSuspended(hidden);
+      this.scene3d.riveCards?.setPaused(hidden || this.scene3d.exploring);
+      this.scene3d.liveCardVfx?.setPaused(hidden || this.scene3d.exploring);
     });
 
     // Corridor Safe 3-Dial Puzzle UI Controls
@@ -372,6 +431,23 @@ class ExpressoGame {
         ev.preventDefault();
         this.closeCardInspector();
       }
+      return;
+    }
+
+    const activeTag = document.activeElement?.tagName;
+    const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+
+    if (this.godModeUI && this.godModeUI.isOpen()) {
+      if (ev.key === 'Escape' || (!isTyping && (ev.key === 'g' || ev.key === 'G'))) {
+        ev.preventDefault();
+        this.godModeUI.close();
+      }
+      return;
+    }
+
+    if (!isTyping && (ev.key === 'g' || ev.key === 'G') && this.canOpenGodMode() && !this.scene3d.exploring) {
+      ev.preventDefault();
+      if (this.godModeUI) this.godModeUI.open();
       return;
     }
 
@@ -1372,7 +1448,9 @@ class ExpressoGame {
   placeOnBoard(instance, rawSlot, options = {}) {
     const res = placeOnBoardInState(this.state, instance, rawSlot);
     if (!res.ok) {
-      if (res.reason === 'no_space') {
+      if (res.reason === 'over_weight') {
+        this.say(`“Limite de Carga da mesa atingido (${MAX_BOARD_WEIGHT}/${MAX_BOARD_WEIGHT}). Remova ou troque uma peça pesada.”`);
+      } else if (res.reason === 'no_space') {
         this.say('“Não há espaço suficiente na mesa e na maleta para deslocar essas peças.”');
       }
       return false;
@@ -1381,6 +1459,85 @@ class ExpressoGame {
       this.saveRunState();
     }
     return true;
+  }
+
+  // === GOD MODE / QA TESTING HELPERS ===
+
+  canOpenGodMode() {
+    const blocked = this.state.phase === 'combat' || this.state.phase === 'title' || this.state.phase === 'gameover';
+    return !blocked && !this.sigilChoiceOpen;
+  }
+
+  godModePlaceCard(relicId, tier = 0, sigilId = null) {
+    const def = RELICS[relicId];
+    if (!def) return { ok: false, message: 'Carta inválida.' };
+
+    const curWeight = getBoardWeight(this.state.board);
+    const cardWeight = getRelicWeight(def);
+    if (curWeight + cardWeight > MAX_BOARD_WEIGHT) {
+      return {
+        ok: false,
+        message: `Limite de Carga (${curWeight} + ⚖${cardWeight} > ${MAX_BOARD_WEIGHT}). Limpe a mesa ou envie para a Maleta.`
+      };
+    }
+
+    const freeSlot = findFreeSlotOnBoard(this.state.board, 1, 0);
+    if (freeSlot === -1) {
+      return {
+        ok: false,
+        message: `Todos os ${BOARD_SLOTS} slots estão ocupados. Limpe a mesa ou envie para a Maleta.`
+      };
+    }
+
+    const inst = createRelicInstance(relicId, tier, sigilId);
+    const ok = this.placeOnBoard(inst, freeSlot);
+    if (!ok) return { ok: false, message: 'Não foi possível posicionar na mesa.' };
+
+    this.refreshAllViews();
+    const mesh = this.scene3d.relicMeshes.get(inst.uid);
+    if (mesh) playCardPlaceAnimation(mesh);
+    if (this.audio.playPlace) this.audio.playPlace();
+    return { ok: true, slot: freeSlot, instance: inst };
+  }
+
+  godModeAddToStash(relicId, tier = 0, sigilId = null) {
+    const def = RELICS[relicId];
+    if (!def) return { ok: false, message: 'Carta inválida.' };
+    if (this.state.stash.length >= 6) {
+      return { ok: false, message: 'Maleta cheia (6/6). Coloque alguma carta na mesa ou limpe espaço.' };
+    }
+    const inst = createRelicInstance(relicId, tier, sigilId);
+    this.state.stash.push(inst);
+    this.saveRunState();
+    this.refreshAllViews();
+    if (this.audio.playSelect) this.audio.playSelect();
+    return { ok: true, instance: inst };
+  }
+
+  godModeClearBoard() {
+    this.state.board = [];
+    this.state.selected = null;
+    this.saveRunState();
+    this.refreshAllViews();
+  }
+
+  godModeTestAttacks() {
+    if (this.state.board.length === 0) {
+      this.say('“A mesa está vazia. Coloque cartas pelo God Mode para testar os ataques.”');
+      return;
+    }
+    this.state.board.forEach((entry, idx) => {
+      const def = RELICS[entry.instance.id];
+      setTimeout(() => {
+        this.scene3d.animateRelicActivation(entry.instance.uid, 'enemy', def?.accent || '#ffd166');
+      }, idx * 180);
+    });
+  }
+
+  godModeAddObols(amount = 50) {
+    this.state.obols += amount;
+    this.saveRunState();
+    this.refreshAllViews();
   }
 
   // === POINTER, DRAG-AND-DROP & CLICK INTERACTIONS ===
@@ -1641,11 +1798,13 @@ class ExpressoGame {
     if (!inst) return;
 
     const size = RELICS[inst.id].size;
-    const clampedSlot = Math.min(8 - size, Math.max(0, slotIdx));
+    const clampedSlot = Math.min(BOARD_SLOTS - size, Math.max(0, slotIdx));
     if (this.placeOnBoard(inst, clampedSlot)) {
       this.audio.playPlace(size);
       this.state.selected = null;
       this.refreshAllViews();
+      const placedMesh = this.scene3d.relicMeshes.get(inst.uid);
+      if (placedMesh) playCardPlaceAnimation(placedMesh);
     }
   }
 
@@ -1817,7 +1976,7 @@ class ExpressoGame {
         this.openWagonMap();
         break;
       case 'treasure': {
-        const pool = SHOP_RELIC_LIST.filter((r) => (this.state.wagon >= 2 ? true : r.size <= 2));
+        const pool = SHOP_RELIC_LIST.filter((r) => (this.state.wagon >= 2 ? true : getRelicWeight(r) <= 2));
         const pick = pool[Math.floor(Math.random() * pool.length)];
         const tier = this.state.wagon >= 4 && Math.random() < 0.35 ? 1 : 0;
         this.state.obols += 3;
@@ -1878,7 +2037,7 @@ class ExpressoGame {
           onClick: () => {
             this.punchPlayerTicket();
             this.state.obols += 7;
-            const larges = SHOP_RELIC_LIST.filter((r) => r.size === 3);
+            const larges = SHOP_RELIC_LIST.filter((r) => getRelicWeight(r) === 3);
             const pick = larges[Math.floor(Math.random() * larges.length)];
             const sigKeys = Object.keys(SIGILS);
             const randSigil = sigKeys[Math.floor(Math.random() * sigKeys.length)];
@@ -1934,7 +2093,7 @@ class ExpressoGame {
     this.state.activeEventId = null;
 
     const grantRandomRelic = (tier = 0) => {
-      const pool = SHOP_RELIC_LIST.filter((r) => (this.state.wagon >= 2 ? true : r.size <= 2));
+      const pool = SHOP_RELIC_LIST.filter((r) => (this.state.wagon >= 2 ? true : getRelicWeight(r) <= 2));
       const pick = pool[Math.floor(Math.random() * pool.length)];
       const inst = createRelicInstance(pick.id, tier);
       if (!this.acquireRelic(inst, () => this.openWagonMap())) {
@@ -2461,13 +2620,21 @@ class ExpressoGame {
       case 'activate': {
         this.audio.playActivate(ev.item.def.tag);
         const targetSide = ev.side === 'player' ? 'enemy' : 'player';
-        this.scene3d.animateRelicActivation(ev.item.uid, targetSide, ev.item.def.accent);
+        this.scene3d.animateRelicActivation(
+          ev.item.uid,
+          targetSide,
+          ev.item.def.accent,
+          this.state.combatSpeed || 1
+        );
         break;
       }
       case 'damage': {
         const heavy = ev.amount >= 22;
         this.audio.playHit(heavy);
         this.scene3d.triggerImpactShake(heavy);
+        if ((ev.source === 'Custo' || ev.source === 'Sobrecarga') && ev.fromItem) {
+          this.scene3d.animateRelicHit(ev.fromItem.uid, 0.75);
+        }
         const pos = this.scene3d.getSideScreenPos(ev.targetSide);
         const color = ev.source === 'Miasma' ? '#5ce08b' : ev.source === 'Chama' ? '#ff7b39' : '#ff6b7a';
         this.spawnFloatingText(`-${ev.amount}`, pos.x, pos.y, color);
@@ -2496,6 +2663,9 @@ class ExpressoGame {
       }
       case 'freeze': {
         this.audio.playFreeze();
+        if (ev.item?.uid) {
+          this.scene3d.animateRelicHit(ev.item.uid, 0.9);
+        }
         const pos = this.scene3d.getRelicScreenPos(ev.item.uid, ev.side);
         this.spawnFloatingText(`❄ CONGELADO`, pos.x, pos.y, '#6fd6ff');
         break;
@@ -2952,7 +3122,7 @@ class ExpressoGame {
           <div class="stash-item-name">${inst.sigil ? SIGILS[inst.sigil].glyph + ' ' : ''}${def.name}</div>
           <div class="stash-item-sub">
             <span>${TIERS[inst.tier]}</span>
-            <span>${def.size}S · ${def.cooldown}s</span>
+            <span>⚖${getRelicWeight(def)} · ${def.cooldown}s</span>
           </div>
         `;
         const inspectBtn = cell.querySelector('.stash-inspect-btn');
@@ -3279,5 +3449,8 @@ class ExpressoGame {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
-  window.game = new ExpressoGame();
+  const game = new ExpressoGame();
+  if (import.meta.env.DEV) {
+    window.game = game;
+  }
 });
