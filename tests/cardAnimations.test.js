@@ -7,7 +7,7 @@ import {
   killAllCardAnimations
 } from '../src/cardAnimations.js';
 import { RiveCardManager } from '../src/riveCardManager.js';
-import { LiveCardVfxManager, hasBuiltInCardAnimator } from '../src/cardLiveVfx.js';
+import { LiveCardVfxManager, hasBuiltInCardAnimator, createBuiltInCardAnimator } from '../src/cardLiveVfx.js';
 
 function createMockCardGroup(uid = 'card_1') {
   return {
@@ -167,14 +167,57 @@ describe('RiveCardManager', () => {
   });
 });
 
-describe('LiveCardVfxManager (Bloco 1 — Chama completo: Etapas 1.1 a 1.5)', () => {
-  it('registers all 5 Chama cards as built-in live animators and tracks states/triggers', () => {
+describe('LiveCardVfxManager (Bloco 1 Chama + Bloco 2 Tempo)', () => {
+  it('registers all implemented Chama & Tempo cards as built-in live animators and tracks states/triggers', () => {
     expect(hasBuiltInCardAnimator('isqueiro_latao')).toBe(true);
     expect(hasBuiltInCardAnimator('lanterna_neblina')).toBe(true);
     expect(hasBuiltInCardAnimator('candelabro_veludo')).toBe(true);
     expect(hasBuiltInCardAnimator('caldeira_instavel')).toBe(true);
     expect(hasBuiltInCardAnimator('locomotiva_miniatura')).toBe(true);
+    expect(hasBuiltInCardAnimator('relogio_bolso')).toBe(true);
+    expect(hasBuiltInCardAnimator('apito_condutor')).toBe(true);
+    expect(hasBuiltInCardAnimator('espelho_trincado')).toBe(true);
+    expect(hasBuiltInCardAnimator('relogio_carrilhao')).toBe(true);
+    expect(hasBuiltInCardAnimator('frasco_lagrimas')).toBe(true);
+    expect(hasBuiltInCardAnimator('cinzeiro_prata')).toBe(true);
+    expect(hasBuiltInCardAnimator('gramofone')).toBe(true);
+    expect(hasBuiltInCardAnimator('orgao_tubos')).toBe(true);
+    expect(hasBuiltInCardAnimator('bilhete_dourado')).toBe(true);
+    expect(hasBuiltInCardAnimator('mala_diplomatica')).toBe(true);
+    expect(hasBuiltInCardAnimator('bau_acorrentado')).toBe(true);
+    expect(hasBuiltInCardAnimator('chave_quarto13')).toBe(true);
+    expect(hasBuiltInCardAnimator('lamina_latao')).toBe(true);
+    expect(hasBuiltInCardAnimator('picotador_almas')).toBe(true);
+    expect(hasBuiltInCardAnimator('sinete_condutor')).toBe(true);
+    expect(hasBuiltInCardAnimator('urna_obsidiana')).toBe(true);
+    expect(hasBuiltInCardAnimator('pacto_maquinista')).toBe(true);
+    expect(hasBuiltInCardAnimator('campainha_hotel')).toBe(true);
+    expect(hasBuiltInCardAnimator('lamina_latao')).toBe(true);
+    expect(hasBuiltInCardAnimator('picotador_almas')).toBe(true);
+    expect(hasBuiltInCardAnimator('sinete_condutor')).toBe(true);
+    expect(hasBuiltInCardAnimator('urna_obsidiana')).toBe(true);
+    expect(hasBuiltInCardAnimator('pacto_maquinista')).toBe(true);
+    expect(hasBuiltInCardAnimator('campainha_hotel')).toBe(true);
+    expect(hasBuiltInCardAnimator('bussola_quebrada')).toBe(true);
+    expect(hasBuiltInCardAnimator('caixinha_musica')).toBe(true);
+    expect(hasBuiltInCardAnimator('diario_maquinista')).toBe(true);
+    expect(hasBuiltInCardAnimator('vitrola_imperial')).toBe(true);
+    expect(hasBuiltInCardAnimator('bilhete_rasgado')).toBe(true);
+    expect(hasBuiltInCardAnimator('corrente_enferrujada')).toBe(true);
+    expect(hasBuiltInCardAnimator('ampulheta_vazia')).toBe(true);
+    expect(hasBuiltInCardAnimator('caixinha_musica')).toBe(true);
+    expect(hasBuiltInCardAnimator('diario_maquinista')).toBe(true);
+    expect(hasBuiltInCardAnimator('vitrola_imperial')).toBe(true);
+    expect(hasBuiltInCardAnimator('bilhete_rasgado')).toBe(true);
+    expect(hasBuiltInCardAnimator('corrente_enferrujada')).toBe(true);
+    expect(hasBuiltInCardAnimator('ampulheta_vazia')).toBe(true);
     expect(hasBuiltInCardAnimator('carta_inexistente')).toBe(false);
+
+    const previewAnim = createBuiltInCardAnimator('isqueiro_latao');
+    expect(previewAnim).not.toBeNull();
+    expect(typeof previewAnim.render).toBe('function');
+    expect(typeof previewAnim.onTrigger).toBe('function');
+    expect(createBuiltInCardAnimator('carta_inexistente')).toBeNull();
 
     const mgr = new LiveCardVfxManager();
     const onTrigger = vi.fn();

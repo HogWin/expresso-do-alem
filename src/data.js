@@ -199,7 +199,7 @@ export const RELICS = {
   },
   chave_quarto13: {
     id: 'chave_quarto13',
-    name: 'Chave do Quarto 13',
+    name: 'Chave da Cabine 13',
     size: 1,
 
     weight: 1,
@@ -241,7 +241,7 @@ export const RELICS = {
   },
   campainha_hotel: {
     id: 'campainha_hotel',
-    name: 'Sineta de Recepção',
+    name: 'Sineta de Embarque',
     size: 1,
 
     weight: 1,
@@ -284,7 +284,7 @@ export const RELICS = {
   },
   bussola_quebrada: {
     id: 'bussola_quebrada',
-    name: 'Bússola Quebrada',
+    name: 'Bússola de Agrimensor',
     size: 1,
 
     weight: 1,
@@ -479,7 +479,7 @@ export const RELICS = {
   },
   caldeira_instavel: {
     id: 'caldeira_instavel',
-    name: 'Caldeira Instável',
+    name: 'Manômetro da Caldeira',
     size: 1,
 
     weight: 2,
@@ -547,7 +547,7 @@ export const RELICS = {
   },
   orgao_tubos: {
     id: 'orgao_tubos',
-    name: 'Órgão dos Suspiros',
+    name: 'Apito de Tubos da Locomotiva',
     size: 1,
 
     weight: 3,
@@ -613,7 +613,7 @@ export const RELICS = {
   },
   vitrola_imperial: {
     id: 'vitrola_imperial',
-    name: 'Vitrola Imperial',
+    name: 'Rádio Imperial de 1922',
     size: 1,
 
     weight: 3,
@@ -827,27 +827,27 @@ export const KEYWORD_GLOSSARY = {
 export const CARD_STORY_META = {
   relogio_bolso: { origin: 'Vagão 2 · Cabine do Relojoeiro', whisper: '“Às 23h59 o aço rangeu, mas meu bolso ainda guarda o último segundo.”' },
   isqueiro_latao: { origin: 'Vagão 3 · Vagão-Restaurante', whisper: '“Acendeu o último charuto antes da fumaça tomar o salão.”' },
-  frasco_lagrimas: { origin: 'Vagão 1 · Primeira Classe', whisper: '“A Dama do Véu chorou até o cristal escurecer por dentro.”' },
-  chave_quarto13: { origin: 'Corredor · Porta Inexistente', whisper: '“Nenhuma planta do trem lista a cabine 13 — e ainda assim ela abre.”' },
+  frasco_lagrimas: { origin: 'Vagão 1 · Sais Aromáticos da 1ª Classe', whisper: '“A Dama do Véu chorou até o frasco lapidado escurecer por dentro.”' },
+  chave_quarto13: { origin: 'Corredor · Cabine XIII Inexistente', whisper: '“Nenhuma planta do trem lista a cabine 13 — e ainda assim ela abre.”' },
   apito_condutor: { origin: 'Plataforma · Estação Central', whisper: '“Um sopro basta para lembrar aos mortos quem comanda o horário.”' },
-  campainha_hotel: { origin: 'Estação · Balcão de Embarque', whisper: '“Toca duas vezes para hóspedes que perderam o último trem.”' },
+  campainha_hotel: { origin: 'Estação Central · Guichê de Embarque', whisper: '“Toca duas vezes no último segundo para quem perdeu o trem.”' },
   bilhete_dourado: { origin: 'Vagão 1 · Suíte Imperial', whisper: '“Assinado com tinta dourada em 1924. Nunca foi picotado.”' },
   gramofone: { origin: 'Vagão 4 · Salão de Música', whisper: '“A agulha risca o disco mesmo quando ninguém dá corda.”' },
   lanterna_neblina: { origin: 'Vagão 3 · Passadiço Externo', whisper: '“Ilumina rostos na janela onde só há escuridão.”' },
   mala_diplomatica: { origin: 'Vagão 1 · Bagageiro Lacrado', whisper: '“Documentos selados a chumbo de um tratado que nunca ocorreu.”' },
   picotador_almas: { origin: 'Vagão 5 · Cabine do Bilheteiro', whisper: '“Cada furo no papel arranca uma lembrança de quem viaja.”' },
   candelabro_veludo: { origin: 'Vagão 3 · Mesa do Barão', whisper: '“Três chamas que aquecem apenas os artefatos ao redor.”' },
-  espelho_trincado: { origin: 'Vagão 4 · Camarim da Prima-Dona', whisper: '“O reflexo pisca meio segundo depois de você.”' },
+  espelho_trincado: { origin: 'Vagão 4 · Camarim da Prima-Dona Espectral', whisper: '“Pertenceu à Prima-Dona do Vagão 4; o reflexo pisca meio segundo depois de você.”' },
   bau_acorrentado: { origin: 'Vagão 1 · Cofre do Corredor', whisper: '“Algo pesado bate por dentro toda vez que o trem freia.”' },
   relogio_carrilhao: { origin: 'Vagão 2 · Torre de Pêndulos', whisper: '“Quando bate a meia-noite, todas as engrenagens obedem.”' },
-  orgao_tubos: { origin: 'Vagão 4 · Palco Espectral', whisper: '“Respira cinzas e devolve acordes que sufocam a plateia.”' },
+  orgao_tubos: { origin: 'Locomotiva · Chaminé de 1924', whisper: '“Arrancado da chaminé: não sopra mais vapor, mas fuligem e último fôlego.”' },
   locomotiva_miniatura: { origin: 'Vagão 5 · Antecâmara da Caldeira', whisper: '“Corre em trilhos invisíveis, mais rápida a cada volta.”' },
-  urna_obsidiana: { origin: 'Vagão 5 · Altar do Picotador', whisper: '“Cinzas de passageiros que ficaram sem marcas no bilhete.”' },
-  bussola_quebrada: { origin: 'Vagão 2 · Mesa de Navegação', whisper: '“Não aponta para o norte — aponta para lembranças antigas.”' },
+  urna_obsidiana: { origin: 'Bagageiro · Despacho Sem Remetente (1924)', whisper: '“Urna funerária Art Déco que absorve cinzas e vapores tóxicos da cabine.”' },
+  bussola_quebrada: { origin: 'Engenharia · Túnel de 1924', whisper: '“Quando os trilhos saíram do mapa da Terra, a agulha passou a buscar lembranças.”' },
   caixinha_musica: { origin: 'Vagão 4 · Camarim Silencioso', whisper: '“A bailarina gira enquanto houver quem se lembre da melodia.”' },
-  vitrola_imperial: { origin: 'Vagão 4 · Salão Principal', whisper: '“Sua corneta amplifica qualquer relíquia que ainda ressoe.”' },
+  vitrola_imperial: { origin: 'Vagão-Salão · Rádio Valvulado de 1922', whisper: '“Suas válvulas sintonizam cada relíquia sobre a mesa até o vagão ressoar.”' },
   lamina_latao: { origin: 'Vagão 1 · Escrivaninha Fechada', whisper: '“Corta lacres e almas com a mesma frieza.”' },
-  caldeira_instavel: { origin: 'Vagão 3 · Fornalha de 1924', whisper: '“A pressão nunca baixou desde a noite do incêndio.”' },
+  caldeira_instavel: { origin: 'Vagão 3 · Manômetro da Fornalha (1924)', whisper: '“A agulha travou no vermelho extremo na noite do incêndio.”' },
   pacto_maquinista: { origin: 'Vagão 5 · Sala de Máquinas', whisper: '“Assinado em fuligem: velocidade absoluta em troca de vida.”' },
   cinzeiro_prata: { origin: 'Vagão 1 · Fumódromo de Veludo', whisper: '“Absorve cinzas e vapores tóxicos antes que tomem o corpo.”' },
   diario_maquinista: { origin: 'Vagão 2 · Diário de Rota 1924', whisper: '“Cada página registra uma estação que não está nos mapas.”' },

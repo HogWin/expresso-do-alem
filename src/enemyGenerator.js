@@ -37,6 +37,18 @@ const ELITE_ARCHETYPES = {
     sigils: ['bastiao', 'pressa'],
     intro: '“Malas de ferro e selos dourados formam uma muralha impenetrável diante de você.”',
     winQuote: '“A couraça cede com um estalo metálico. O cofre dele é seu.”'
+  },
+  Oculto: {
+    name: 'Elite · Arquivista da Cabine 13',
+    sigils: ['dreno', 'sobrecarga'],
+    intro: '“Selos de lacre carmesim flutuam sobre o feltro. Cada disparo dele cresce em poder oculto!”',
+    winQuote: '“Os lacres se rompem em silêncio. A Cabine 13 volta a fechar.”'
+  },
+  Relíquia: {
+    name: 'Elite · Maestro do Vagão-Salão',
+    sigils: ['eco', 'pressa'],
+    intro: '“Sinetas, bússolas e válvulas entram em sintonia. Todo o tabuleiro dele ressoa em uníssono!”',
+    winQuote: '“A melodia cessa sobre o mogno. As relíquias reconhecem um novo dono.”'
   }
 };
 

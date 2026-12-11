@@ -93,7 +93,7 @@ export class CabinScene3D {
     );
 
     this.cameraModes = [
-      // 0: Visão Mesa (equilibrada: 8 slots 1:1 sem distorção, sineta, bilhete, óbolos e Bilheteiro)
+      // 0: Visão Mesa (equilibrada: 5 slots sem distorção, sineta, bilhete, óbolos e Bilheteiro)
       { pos: new THREE.Vector3(-0.26, 4.18, 4.92), look: new THREE.Vector3(-0.36, 0.24, -0.22), fov: 52 },
       // 1: Visão Tática (de cima: leitura limpa de todo o tabuleiro e props laterais)
       { pos: new THREE.Vector3(-0.44, 5.75, 2.48), look: new THREE.Vector3(-0.44, 0.0, 0.14), fov: 52 },
@@ -1679,7 +1679,7 @@ export class CabinScene3D {
       this.projectiles.push({ mesh: orb, start, end, t: 0, speed: 3.6 * Math.max(1, timeScale) });
 
       const def = RELICS[grp.userData?.relicId];
-      if (def?.tag === 'Chama') {
+      if (def?.tag === 'Chama' || def?.tag === 'Tempo' || def?.tag === 'Miasma' || def?.tag === 'Armadura' || def?.tag === 'Oculto' || def?.tag === 'Relíquia') {
         this.spawnCardSparkBurst(grp.position, colorHex, 12);
       }
     };

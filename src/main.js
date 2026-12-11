@@ -21,7 +21,7 @@ import {
 } from './data.js';
 import { CombatEngine } from './combat.js';
 import { CabinScene3D } from './scene3d.js';
-import { drawRelicWoodcutArt } from './card2d.js';
+import { renderRelicThumbCanvas, subscribeCardArtLoaded } from './card2d.js';
 import {
   saveRunState as persistRunState,
   loadSavedRun as readSavedRun,
@@ -58,6 +58,13 @@ import {
 class ExpressoGame {
   constructor() {
     this.audio = new AudioEngine();
+    this._unsubThumbArt = subscribeCardArtLoaded((relicId) => {
+      const def = RELICS[relicId];
+      if (!def || typeof document === 'undefined') return;
+      document.querySelectorAll(`.card2d-mini-canvas[data-relic-id="${relicId}"]`).forEach((cv) => {
+        renderRelicThumbCanvas(cv, def);
+      });
+    });
 
     this.state = {
       phase: 'title', // 'title' | 'starter' | 'choice' | 'shop' | 'altar' | 'forge' | 'duel_prep' | 'combat' | 'gameover'
@@ -1890,7 +1897,7 @@ class ExpressoGame {
 
     this.showEncounter(
       'Bagagem de Embarque',
-      'Escolha 1 relíquia Média (2 slots) gratuita para ancorar sua mesa:',
+      'Escolha 1 relíquia Média (⚖2) gratuita para ancorar sua mesa:',
       starters.map((inst) => this.buildRelicCardConfig(inst, 0, () => {
         this.state.starterChoices = null;
         this.acquireRelic(inst, () => this.openWagonMap());
@@ -2032,7 +2039,7 @@ class ExpressoGame {
           title: 'Aceitar o Furo',
           desc: 'Permita que o Bilheteiro fure 1 marca do seu Bilhete em troca de uma Relíquia Grande (Prata) com Sigilo + 7 Óbolos!',
           metaLeft: '-1 Furo no Bilhete',
-          metaRight: 'Relíquia 3-Slots Prata + 7◈',
+          metaRight: 'Relíquia Pesada (⚖3) Prata + 7◈',
           disabled: this.state.ticketNotches <= 1,
           onClick: () => {
             this.punchPlayerTicket();
@@ -2612,13 +2619,24 @@ class ExpressoGame {
       slot: it.slot
     }));
     this.scene3d.syncBoards(this.state.board, enemyEntries, null);
+
+    // Announce active player synergies (2+ / 3+) at duel start with audio & banner
+    const activeSyns = Object.values(computeBoardSynergies(this.state.board))
+      .filter((s) => Boolean(s.activeTier));
+    if (activeSyns.length > 0) {
+      const hasTier3 = activeSyns.some((s) => s.activeTier.min >= 3);
+      this.audio.playSynergy(hasTier3);
+      const summary = activeSyns.map((s) => `${s.icon} ${s.tag} ${s.activeTier.label}`).join(' · ');
+      this.spawnCenterBanner(`✦ RESSONÂNCIA: ${summary}`, hasTier3 ? '#ffe07d' : '#f3d082');
+    }
+
     this.refreshHUD();
   }
 
   handleCombatEvent(ev) {
     switch (ev.type) {
       case 'activate': {
-        this.audio.playActivate(ev.item.def.tag);
+        this.audio.playActivate(ev.item.def.tag, ev.item.def.id, Boolean(ev.item.def.cursed));
         const targetSide = ev.side === 'player' ? 'enemy' : 'player';
         this.scene3d.animateRelicActivation(
           ev.item.uid,
@@ -2637,10 +2655,12 @@ class ExpressoGame {
         }
         const pos = this.scene3d.getSideScreenPos(ev.targetSide);
         const color = ev.source === 'Miasma' ? '#5ce08b' : ev.source === 'Chama' ? '#ff7b39' : '#ff6b7a';
-        this.spawnFloatingText(`-${ev.amount}`, pos.x, pos.y, color);
+        const label = heavy ? `💥 -${ev.amount}` : `-${ev.amount}`;
+        this.spawnFloatingText(label, pos.x, pos.y, color);
         break;
       }
       case 'shield': {
+        this.audio.playShield();
         const pos = ev.fromItem
           ? this.scene3d.getRelicScreenPos(ev.fromItem.uid, ev.side)
           : this.scene3d.getSideScreenPos(ev.side);
@@ -2648,11 +2668,13 @@ class ExpressoGame {
         break;
       }
       case 'heal': {
+        this.audio.playHeal();
         const pos = this.scene3d.getSideScreenPos(ev.side);
         this.spawnFloatingText(`+${ev.amount} ♥`, pos.x, pos.y, '#6ee7b7');
         break;
       }
       case 'status': {
+        this.audio.playStatus(ev.status);
         const pos = this.scene3d.getSideScreenPos(ev.targetSide);
         if (ev.status === 'burn') {
           this.spawnFloatingText(`+${ev.amount} 🔥`, pos.x, pos.y, '#ff8c42');
@@ -2671,6 +2693,7 @@ class ExpressoGame {
         break;
       }
       case 'haste': {
+        this.audio.playHaste();
         const pos = this.scene3d.getRelicScreenPos(ev.item.uid, ev.side);
         this.spawnFloatingText(`⚡ PRESSA`, pos.x, pos.y, '#ffe066');
         break;
@@ -2943,7 +2966,7 @@ class ExpressoGame {
   buildRelicCardConfig(inst, price, onClick) {
     const def = RELICS[inst.id];
     return {
-      tag: `${TIERS[inst.tier]} · ${def.size} SLOT${def.size > 1 ? 'S' : ''}`,
+      tag: `${TIERS[inst.tier]} · ⚖${def.weight || 1}`,
       tierClass: `tier-${TIERS[inst.tier]}`,
       title: def.name,
       desc: `${def.describe(inst.tier)}${inst.sigil ? ` [${SIGILS[inst.sigil].glyph} ${SIGILS[inst.sigil].name}]` : ''}`,
@@ -2970,7 +2993,7 @@ class ExpressoGame {
         <div>
           <div class="choice-card-top">
             <span class="choice-tag ${c.tierClass || ''}">${c.tag}</span>
-            ${c.tooltipInst ? '<button type="button" class="inspect-pill-btn" title="Analisar Carta 2D (ou Botão Direito)">🔍 Analisar</button>' : ''}
+            ${c.tooltipInst ? '<button type="button" class="inspect-pill-btn" title="Analisar Carta 2D (ou Botão Direito)">✦ Analisar</button>' : ''}
           </div>
           <div class="card2d-thumb-row">
             ${c.tooltipInst ? '<canvas class="card2d-mini-canvas" width="64" height="64"></canvas>' : ''}
@@ -2987,10 +3010,8 @@ class ExpressoGame {
         const miniCanvas = el.querySelector('.card2d-mini-canvas');
         if (miniCanvas) {
           const def = RELICS[c.tooltipInst.id];
-          const mctx = miniCanvas.getContext('2d');
-          mctx.fillStyle = '#140c0c';
-          mctx.fillRect(0, 0, 64, 64);
-          drawRelicWoodcutArt(mctx, def.model, 32, 32, 26, def.accent);
+          miniCanvas.dataset.relicId = def.id;
+          renderRelicThumbCanvas(miniCanvas, def);
         }
         const inspectBtn = el.querySelector('.inspect-pill-btn');
         if (inspectBtn) {

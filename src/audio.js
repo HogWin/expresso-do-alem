@@ -11,6 +11,16 @@ export class AudioEngine {
     this.stepIndex = 0;
     this.footstepFlip = false;
     this.trackNoiseBuffer = null;
+    this._lastSfxTime = {};
+  }
+
+  _canPlaySfx(key, minGapMs = 60) {
+    if (this.muted || !this.ctx) return false;
+    const now = this.ctx.currentTime * 1000;
+    const prev = this._lastSfxTime[key] || -9999;
+    if (now - prev < minGapMs) return false;
+    this._lastSfxTime[key] = now;
+    return true;
   }
 
   unlock() {
@@ -225,29 +235,328 @@ export class AudioEngine {
     });
   }
 
-  playActivate(tag = 'Relíquia') {
-    if (this.muted || !this.ctx) return;
+  playActivate(tag = 'Relíquia', relicId = null, isCursed = false) {
+    if (!this._canPlaySfx(`act_${tag}_${relicId || ''}`, 55)) return;
     const t = this.ctx.currentTime;
-    const map = {
-      Tempo: 660,
-      Chama: 370,
-      Miasma: 294,
-      Armadura: 440,
-      Oculto: 523,
-      Relíquia: 587
-    };
-    const freq = map[tag] || 480;
+
+    // Cursed cards: dissonant tritone hex rattle
+    if (isCursed) {
+      [233.08, 329.63].forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f, t + idx * 0.03);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.78, t + 0.16);
+        gain.gain.setValueAtTime(0.06, t + idx * 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t + idx * 0.03);
+        osc.stop(t + 0.19);
+      });
+      return;
+    }
+
+    // Iconic relic sound signatures
+    if (relicId === 'campainha_hotel') {
+      [1318.5, 2637.0].forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, t);
+        gain.gain.setValueAtTime(0.08 / (idx + 1), t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.36);
+      });
+      return;
+    }
+
+    if (relicId === 'caixinha_musica') {
+      [587.33, 880.0, 1174.66].forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        const st = t + idx * 0.045;
+        osc.frequency.setValueAtTime(f, st);
+        gain.gain.setValueAtTime(0.065, st);
+        gain.gain.exponentialRampToValueAtTime(0.001, st + 0.28);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(st);
+        osc.stop(st + 0.3);
+      });
+      return;
+    }
+
+    if (relicId === 'vitrola_imperial') {
+      // Vintage vacuum-tube radio static burst + warm brass chord
+      if (this.trackNoiseBuffer) {
+        const n = this.ctx.createBufferSource();
+        n.buffer = this.trackNoiseBuffer;
+        const f = this.ctx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.setValueAtTime(1600, t);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.08, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+        n.connect(f);
+        f.connect(g);
+        g.connect(this.ctx.destination);
+        n.start(t);
+      }
+      [440, 554.37, 659.25].forEach((freq) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.045, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.3);
+      });
+      return;
+    }
+
+    if (relicId === 'apito_condutor') {
+      // Crisp silver railway whistle harmonic
+      [1174.66, 1567.98].forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, t);
+        osc.frequency.linearRampToValueAtTime(f * 1.04, t + 0.14);
+        gain.gain.setValueAtTime(0.065 / (idx + 1), t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.2);
+      });
+      return;
+    }
+
+    // Category-specific procedural signatures
+    if (tag === 'Chama') {
+      // Ignition noise whoosh + warm ember pop
+      if (this.trackNoiseBuffer) {
+        const n = this.ctx.createBufferSource();
+        n.buffer = this.trackNoiseBuffer;
+        const flt = this.ctx.createBiquadFilter();
+        flt.type = 'bandpass';
+        flt.frequency.setValueAtTime(520, t);
+        flt.frequency.exponentialRampToValueAtTime(1400, t + 0.09);
+        const ng = this.ctx.createGain();
+        ng.gain.setValueAtTime(0.11, t);
+        ng.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+        n.connect(flt);
+        flt.connect(ng);
+        ng.connect(this.ctx.destination);
+        n.start(t);
+      }
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(240, t);
+      osc.frequency.exponentialRampToValueAtTime(420, t + 0.09);
+      gain.gain.setValueAtTime(0.055, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.13);
+      return;
+    }
+
+    if (tag === 'Tempo') {
+      // Escapement watch double-tick
+      [980, 1320].forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        const st = t + idx * 0.045;
+        osc.frequency.setValueAtTime(f, st);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.72, st + 0.035);
+        gain.gain.setValueAtTime(0.075, st);
+        gain.gain.exponentialRampToValueAtTime(0.001, st + 0.045);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(st);
+        osc.stop(st + 0.05);
+      });
+      return;
+    }
+
+    if (tag === 'Miasma') {
+      // Vapor hiss + hollow minor tone
+      if (this.trackNoiseBuffer) {
+        const n = this.ctx.createBufferSource();
+        n.buffer = this.trackNoiseBuffer;
+        const flt = this.ctx.createBiquadFilter();
+        flt.type = 'highpass';
+        flt.frequency.setValueAtTime(1200, t);
+        const ng = this.ctx.createGain();
+        ng.gain.setValueAtTime(0.09, t);
+        ng.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+        n.connect(flt);
+        flt.connect(ng);
+        ng.connect(this.ctx.destination);
+        n.start(t);
+      }
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(311.13, t);
+      osc.frequency.exponentialRampToValueAtTime(261.63, t + 0.14);
+      gain.gain.setValueAtTime(0.06, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.16);
+      return;
+    }
+
+    if (tag === 'Armadura') {
+      // Metallic brass-steel clank
+      [330, 494].forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, t);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.86, t + 0.12);
+        gain.gain.setValueAtTime(0.075 / (idx + 1), t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.15);
+      });
+      return;
+    }
+
+    if (tag === 'Oculto') {
+      // Dark spectral fifth shimmer
+      [293.66, 440.0].forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, t + idx * 0.025);
+        osc.frequency.exponentialRampToValueAtTime(f * 1.06, t + 0.16);
+        gain.gain.setValueAtTime(0.06, t + idx * 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t + idx * 0.025);
+        osc.stop(t + 0.19);
+      });
+      return;
+    }
+
+    // Default Relíquia warm golden chime
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    osc.type = tag === 'Chama' ? 'sawtooth' : tag === 'Oculto' ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(freq, t);
-    osc.frequency.exponentialRampToValueAtTime(freq * 1.25, t + 0.08);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(587.33, t);
+    osc.frequency.exponentialRampToValueAtTime(783.99, t + 0.09);
     gain.gain.setValueAtTime(0.075, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
     osc.connect(gain);
     gain.connect(this.ctx.destination);
     osc.start(t);
-    osc.stop(t + 0.13);
+    osc.stop(t + 0.15);
+  }
+
+  playShield() {
+    if (!this._canPlaySfx('shield', 80)) return;
+    const t = this.ctx.currentTime;
+    [392.0, 587.33].forEach((f, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t + idx * 0.03);
+      gain.gain.setValueAtTime(0.065 / (idx + 1), t + idx * 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t + idx * 0.03);
+      osc.stop(t + 0.17);
+    });
+  }
+
+  playHeal() {
+    if (!this._canPlaySfx('heal', 90)) return;
+    const t = this.ctx.currentTime;
+    [523.25, 659.25].forEach((f, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      const st = t + idx * 0.05;
+      osc.frequency.setValueAtTime(f, st);
+      gain.gain.setValueAtTime(0.06, st);
+      gain.gain.exponentialRampToValueAtTime(0.001, st + 0.24);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(st);
+      osc.stop(st + 0.25);
+    });
+  }
+
+  playHaste() {
+    if (!this._canPlaySfx('haste', 90)) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(660, t);
+    osc.frequency.exponentialRampToValueAtTime(1180, t + 0.09);
+    gain.gain.setValueAtTime(0.055, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.12);
+  }
+
+  playStatus(status = 'burn') {
+    if (!this._canPlaySfx(`status_${status}`, 90)) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = status === 'burn' ? 'sawtooth' : 'sine';
+    osc.frequency.setValueAtTime(status === 'burn' ? 320 : 260, t);
+    osc.frequency.exponentialRampToValueAtTime(status === 'burn' ? 520 : 190, t + 0.08);
+    gain.gain.setValueAtTime(0.04, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.11);
+  }
+
+  playSynergy(tier3 = false) {
+    if (!this._canPlaySfx('synergy', 250)) return;
+    const t = this.ctx.currentTime;
+    const notes = tier3
+      ? [440.0, 554.37, 659.25, 880.0]
+      : [440.0, 554.37, 659.25];
+    notes.forEach((f, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      const st = t + idx * 0.06;
+      osc.frequency.setValueAtTime(f, st);
+      gain.gain.setValueAtTime(0.08, st);
+      gain.gain.exponentialRampToValueAtTime(0.001, st + 0.45);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(st);
+      osc.stop(st + 0.48);
+    });
   }
 
   playHit(heavy = false) {

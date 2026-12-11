@@ -14,9 +14,71 @@ import {
   extractCardKeywords,
   renderInscryptionCardCanvas
 } from './card2d.js';
+import { createBuiltInCardAnimator } from './cardLiveVfx.js';
 
 export function createInspectorUI({ dom, audio, getCombat, getCurrentPassenger }) {
   let open = false;
+  let rafId = null;
+  let lastFrameTs = 0;
+  let animClock = 0;
+  let activeBaseCanvas = null;
+  let activeAnimator = null;
+  let activeDef = null;
+  let activeRuntimeItem = null;
+  const liveState = {
+    hover: false,
+    frozen: false,
+    haste: false,
+    attackFlare: 0
+  };
+
+  function stopLiveLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    activeAnimator = null;
+    activeBaseCanvas = null;
+    activeDef = null;
+    activeRuntimeItem = null;
+    liveState.hover = false;
+    liveState.frozen = false;
+    liveState.haste = false;
+    liveState.attackFlare = 0;
+  }
+
+  function startLiveLoop() {
+    if (rafId !== null || !activeAnimator || !activeBaseCanvas) return;
+    const ctx = dom.inspectorCanvas.getContext('2d');
+    if (!ctx) return;
+    lastFrameTs = performance.now();
+
+    const step = (ts) => {
+      if (!open || !activeAnimator || !activeBaseCanvas) {
+        rafId = null;
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.001, (ts - lastFrameTs) / 1000));
+      lastFrameTs = ts;
+      animClock += dt;
+
+      if (activeRuntimeItem) {
+        liveState.haste = (activeRuntimeItem.hasteTimer || 0) > 0;
+        liveState.frozen = (activeRuntimeItem.freezeTimer || 0) > 0;
+      }
+      if (liveState.attackFlare > 0) {
+        liveState.attackFlare = Math.max(0, liveState.attackFlare - dt * 1.45);
+      }
+
+      ctx.clearRect(0, 0, dom.inspectorCanvas.width, dom.inspectorCanvas.height);
+      ctx.drawImage(activeBaseCanvas, 0, 0);
+      activeAnimator.render(ctx, animClock, dt, liveState);
+
+      rafId = requestAnimationFrame(step);
+    };
+
+    rafId = requestAnimationFrame(step);
+  }
 
   function hideTooltip() {
     dom.tooltip.classList.add('hidden');
@@ -44,7 +106,7 @@ export function createInspectorUI({ dom, audio, getCombat, getCurrentPassenger }
       </div>
       ${story ? `<div style="font-size:0.74rem;color:#b8a58b;margin-bottom:4px;font-style:italic">${story.origin}</div>` : ''}
       <div class="tt-badges">
-        <span class="tt-badge">${def.size} Slot${def.size > 1 ? 's' : ''}</span>
+        <span class="tt-badge">⚖ ${def.weight || 1}</span>
         <span class="tt-badge">⏱ ${def.cooldown.toFixed(1)}s</span>
         <span class="tt-badge" style="color:${def.accent}">${def.tag}</span>
         ${def.cursed ? `<span class="tt-badge" style="color:#fda4af;border-color:#be185d">Maldição</span>` : ''}
@@ -61,6 +123,7 @@ export function createInspectorUI({ dom, audio, getCombat, getCurrentPassenger }
   function closeCardInspector() {
     if (!open) return;
     open = false;
+    stopLiveLoop();
     dom.inspectorOverlay.classList.add('hidden');
     dom.inspectorCanvas.style.transform = 'rotateY(0deg) rotateX(0deg) scale(1)';
   }
@@ -103,15 +166,28 @@ export function createInspectorUI({ dom, audio, getCombat, getCurrentPassenger }
     }
 
     const renderPreviewTier = (previewTier) => {
-      renderInscryptionCardCanvas(def, previewTier, inst.sigil, {
-        canvas: dom.inspectorCanvas,
+      activeBaseCanvas = renderInscryptionCardCanvas(def, previewTier, inst.sigil, {
         width: 420,
         height: 560,
         bonusPower: runtimeItem ? runtimeItem.bonusPower : 0
       });
+      const ctx = dom.inspectorCanvas.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, dom.inspectorCanvas.width, dom.inspectorCanvas.height);
+        ctx.drawImage(activeBaseCanvas, 0, 0);
+      }
     };
 
+    stopLiveLoop();
+    activeDef = def;
+    activeRuntimeItem = runtimeItem;
+    activeAnimator = createBuiltInCardAnimator(inst.id);
+    liveState.haste = Boolean(runtimeItem && runtimeItem.hasteTimer > 0);
+    liveState.frozen = Boolean(runtimeItem && runtimeItem.freezeTimer > 0);
+    liveState.attackFlare = 0;
+
     renderPreviewTier(inst.tier);
+    startLiveLoop();
 
     const badges = extractPrimaryBadges(def, inst.tier, runtimeItem ? runtimeItem.bonusPower : 0);
     const badgesHtml = badges
@@ -134,7 +210,7 @@ export function createInspectorUI({ dom, audio, getCombat, getCurrentPassenger }
 
     dom.inspectorDetails.innerHTML = `
       <div>
-        <div class="inspector-eyebrow">${(meta.owner || 'INSPEÇÃO DE CARTA 2D').toUpperCase()} · ${def.size} SLOT${def.size > 1 ? 'S' : ''} · ⏱ ${def.cooldown.toFixed(1)}s</div>
+        <div class="inspector-eyebrow">${(meta.owner || 'INSPEÇÃO DE CARTA 2D').toUpperCase()} · ⚖ ${def.weight || 1} · ⏱ ${def.cooldown.toFixed(1)}s</div>
         <h2 class="inspector-title">${def.name} <span class="choice-tag tier-${TIERS[inst.tier]}" style="vertical-align:middle;font-size:0.8rem">${TIERS[inst.tier]}</span></h2>
         <div style="font-size:0.82rem;color:#c9b493;margin-top:2px">🚂 <strong>Origem:</strong> ${story.origin}</div>
       </div>
@@ -231,7 +307,11 @@ export function createInspectorUI({ dom, audio, getCombat, getCurrentPassenger }
     ev.preventDefault();
     closeCardInspector();
   });
+  dom.inspectorStage.addEventListener('pointerenter', () => {
+    liveState.hover = true;
+  });
   dom.inspectorStage.addEventListener('pointermove', (ev) => {
+    liveState.hover = true;
     const rect = dom.inspectorCanvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const nx = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
@@ -239,7 +319,18 @@ export function createInspectorUI({ dom, audio, getCombat, getCurrentPassenger }
     dom.inspectorCanvas.style.transform = `rotateY(${(nx * 14).toFixed(2)}deg) rotateX(${(-ny * 12).toFixed(2)}deg) scale(1.02)`;
   });
   dom.inspectorStage.addEventListener('pointerleave', () => {
+    liveState.hover = false;
     dom.inspectorCanvas.style.transform = 'rotateY(0deg) rotateX(0deg) scale(1)';
+  });
+  dom.inspectorCanvas.addEventListener('click', () => {
+    if (!open || !activeAnimator) return;
+    liveState.attackFlare = 1.0;
+    if (typeof activeAnimator.onTrigger === 'function') {
+      activeAnimator.onTrigger('attack');
+    }
+    if (activeDef && audio?.playActivate) {
+      audio.playActivate(activeDef.tag, activeDef.id, Boolean(activeDef.cursed));
+    }
   });
 
   return {

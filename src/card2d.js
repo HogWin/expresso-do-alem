@@ -114,7 +114,7 @@ export const CARD_LORE_AND_TIPS = {
   relogio_bolso: {
     lore: '“Os ponteiros pararam às 23h59 da noite do descarrilamento, mas o tique-taque ainda apressa o coração de quem o segura.”',
     positioning: 'Posicione ENTRE duas relíquias ofensivas ou lentas (slots centrais) para acelerar ambas com Pressa.',
-    synergies: ['Sineta de Recepção (ativa tiro duplo por vizinhança de Tempo)', 'Chave do Quarto 13', 'Locomotiva em Miniatura']
+    synergies: ['Sineta de Embarque (ativa tiro duplo por vizinhança de Tempo)', 'Chave da Cabine 13', 'Locomotiva em Miniatura']
   },
   isqueiro_latao: {
     lore: '“Gravado com as iniciais de um diplomata que nunca chegou ao destino. Sua chama não aquece — apenas consome lembranças.”',
@@ -122,22 +122,22 @@ export const CARD_LORE_AND_TIPS = {
     synergies: ['Lanterna de Neblina (ativa o dano bônus de ardência)', 'Baú Acorrentado', 'Urna de Obsidiana']
   },
   frasco_lagrimas: {
-    lore: '“Recolhidas no vagão de primeira classe. Uma única gota atravessa o aço mais espesso.”',
-    positioning: 'Não depende de adjacência; ótimo nas BORDAS (slot 0 ou 7) para sustentar sua Essência enquanto aplica Miasma.',
-    synergies: ['Órgão dos Suspiros (ajuda a atingir o limiar de 15 acúmulos)', 'Urna de Obsidiana']
+    lore: '“Frasco de sais aromáticos da primeira classe, hoje cheio de lágrimas condensadas. Uma única gota atravessa o aço mais espesso, mas acalma o pulso de quem o carrega.”',
+    positioning: 'Não depende de adjacência; ótimo nas BORDAS (slot 0 ou 4) para sustentar sua Essência enquanto aplica Miasma.',
+    synergies: ['Apito de Tubos da Locomotiva (ajuda a atingir o limiar de 15 acúmulos)', 'Urna de Obsidiana']
   },
   chave_quarto13: {
-    lore: '“Não existe cabine número 13 neste trem. Ainda assim, a fechadura gira sozinha a cada badalada vizinha.”',
+    lore: '“Não existe cabine número 13 na planta deste trem. Ainda assim, a fechadura gira sozinha a cada badalada vizinha.”',
     positioning: 'Deve ficar ENTRE as duas peças de menor Cooldown do seu tabuleiro para ganhar poder explosivo ao longo do duelo.',
-    synergies: ['Sineta de Recepção', 'Isqueiro de Latão', 'Candelabro Carmesim', 'Sigilo do Eco']
+    synergies: ['Sineta de Embarque', 'Isqueiro de Latão', 'Candelabro Carmesim', 'Sigilo do Eco']
   },
   apito_condutor: {
     lore: '“Quando soa no corredor vazio, até as engrenagens do oponente congelam em respeito.”',
-    positioning: 'Coloque ao lado da Sineta de Recepção para conceder a tag Tempo adjacente enquanto trava peças inimigas.',
-    synergies: ['Sineta de Recepção', 'Espelho de Camarim', 'Sigilo da Engrenagem']
+    positioning: 'Coloque ao lado da Sineta de Embarque para conceder a tag Tempo adjacente enquanto trava peças inimigas.',
+    synergies: ['Sineta de Embarque', 'Espelho de Camarim', 'Sigilo da Engrenagem']
   },
   campainha_hotel: {
-    lore: '“Retirada do balcão do Grand Hotel da Estação Central. Toca duas vezes quando o tempo se curva perto dela.”',
+    lore: '“Retirada do guichê de embarque da Estação Central. Toca duas vezes no último segundo antes de o relógio fechar a plataforma.”',
     positioning: 'Mantenha SEMPRE adjacente a pelo menos um item de Tempo (Relógio Parado, Apito, Espelho ou Carrilhão).',
     synergies: ['Relógio Parado', 'Candelabro Carmesim (recebe o bônus de poder em dobro pelo tiro duplo!)']
   },
@@ -148,13 +148,13 @@ export const CARD_LORE_AND_TIPS = {
   },
   gramofone: {
     lore: '“Toca uma valsa chiada que ninguém na cabine se lembra de ter aprendido, mas todos sabem dançar.”',
-    positioning: 'Peça pivô de 2 slots: posicione no meio do tabuleiro para dar Pressa a dois vizinhos enquanto empilha Escudo e Miasma.',
-    synergies: ['Órgão dos Suspiros', 'Mala Diplomática', 'Chave do Quarto 13']
+    positioning: 'Peça pivô de peso ⚖2: posicione no meio do tabuleiro para dar Pressa a dois vizinhos enquanto empilha Escudo e Miasma.',
+    synergies: ['Apito de Tubos da Locomotiva', 'Mala Diplomática', 'Chave da Cabine 13']
   },
   lanterna_neblina: {
     lore: '“Seu vidro âmbar revela silhuetas do lado de fora da janela onde só deveria haver abismo.”',
     positioning: 'Combine com qualquer aplicador rápido de Chama (ou Sigilo da Brasa) para garantir que o inimigo já esteja ardendo.',
-    synergies: ['Isqueiro de Latão', 'Candelabro Carmesim', 'Órgão dos Suspiros']
+    synergies: ['Isqueiro de Latão', 'Candelabro Carmesim', 'Apito de Tubos da Locomotiva']
   },
   mala_diplomatica: {
     lore: '“Lacrada com chumbo e correntes. Quanto mais blindada sua postura, mais devastador é o impacto.”',
@@ -169,17 +169,17 @@ export const CARD_LORE_AND_TIPS = {
   candelabro_veludo: {
     lore: '“Três velas de cera vermelha que nunca derretem. Suas chamas sussurram força às relíquias vizinhas.”',
     positioning: 'Coloque ENTRE duas peças de ataque rápido ou Multicast para multiplicar o bônus de poder concedido.',
-    synergies: ['Sineta de Recepção', 'Chave do Quarto 13', 'Lanterna de Neblina', 'Relógio de Carrilhão']
+    synergies: ['Sineta de Embarque', 'Chave da Cabine 13', 'Lanterna de Neblina', 'Relógio de Carrilhão']
   },
   espelho_trincado: {
-    lore: '“Quem encara a fissura vê o próprio rosto décadas mais velho, paralisado no reflexo frio.”',
-    positioning: 'Posicione entre duas peças de alto impacto (3 slots ou atacantes principais) para carregá-las enquanto congela o inimigo.',
-    synergies: ['Baú Acorrentado', 'Órgão dos Suspiros', 'Sineta de Recepção']
+    lore: '“Do camarim da Prima-Dona Espectral no Vagão 4. Quem encara a fissura vê o próprio rosto décadas mais velho, paralisado no reflexo frio.”',
+    positioning: 'Posicione entre duas peças de alto impacto (peso ⚖3 ou atacantes principais) para carregá-las enquanto congela o inimigo.',
+    synergies: ['Baú Acorrentado', 'Apito de Tubos da Locomotiva', 'Sineta de Embarque']
   },
   bau_acorrentado: {
     lore: '“As correntes tremem a cada movimento na mesa. Quando finalmente cede, esmaga tudo à frente.”',
-    positioning: 'Funciona melhor em tabuleiros com muitas peças rápidas de 1 slot, que recarregam o Baú continuamente.',
-    synergies: ['Sineta de Recepção', 'Chave do Quarto 13', 'Mala Diplomática']
+    positioning: 'Funciona melhor em tabuleiros com várias peças rápidas de peso ⚖1, que recarregam o Baú continuamente.',
+    synergies: ['Sineta de Embarque', 'Chave da Cabine 13', 'Mala Diplomática']
   },
   relogio_carrilhao: {
     lore: '“O coração mecânico do vagão-salão. Quando badala a meia-noite, todo o seu lado da mesa entra em frenesi.”',
@@ -187,7 +187,7 @@ export const CARD_LORE_AND_TIPS = {
     synergies: ['Candelabro Carmesim', 'Isqueiro de Latão', 'Espelho de Camarim']
   },
   orgao_tubos: {
-    lore: '“Seus tubos sopram cinzas e vapores tóxicos. O acorde final só soa quando a vítima já está saturada.”',
+    lore: '“Arrancado da chaminé da locomotiva após o túnel. Seus tubos de latão não sopram mais vapor — exalam o último fôlego de fuligem e veneno dos passageiros.”',
     positioning: 'Acompanhe com Isqueiro de Latão, Frasco de Lágrimas ou Gramofone para cruzar rapidamente os 15 acúmulos.',
     synergies: ['Urna de Obsidiana', 'Gramofone Espectral', 'Lanterna de Neblina']
   },
@@ -197,34 +197,34 @@ export const CARD_LORE_AND_TIPS = {
     synergies: ['Relógio Parado', 'Espelho de Camarim', 'Sigilo do Eco']
   },
   urna_obsidiana: {
-    lore: '“Guarda as cinzas de passageiros que perderam todas as marcas do bilhete. Cresce com cada maldição lançada.”',
+    lore: '“Despachada sem remetente no bagageiro de 1924. Suas fendas absorvem cinzas e vapores tóxicos da cabine, ficando mais pesada a cada maldição lançada.”',
     positioning: 'Construa a mesa com múltiplos aplicadores rápidos de Chama e Miasma para alimentar a Urna sem parar.',
-    synergies: ['Candelabro Carmesim (dispara 2x Chama = 2x crescimento!)', 'Órgão dos Suspiros', 'Isqueiro de Latão']
+    synergies: ['Candelabro Carmesim (dispara 2x Chama = 2x crescimento!)', 'Apito de Tubos da Locomotiva', 'Isqueiro de Latão']
   },
   bussola_quebrada: {
-    lore: '“A agulha rachada não aponta para o norte — gira em direção a outras lembranças antigas sobre a mesa.”',
-    positioning: 'Coloque ENTRE duas peças da tag Relíquia (Sineta, Caixinha de Música ou Vitrola) para acelerar ambas continuamente.',
-    synergies: ['Sineta de Recepção', 'Caixinha de Música', 'Vitrola Imperial']
+    lore: '“Pertencia ao engenheiro que traçou o túnel de 1924. Trens não precisam de bússola — até a noite em que os trilhos saíram do mapa da Terra. Agora a agulha só gira em direção a outras lembranças.”',
+    positioning: 'Coloque ENTRE duas peças da tag Relíquia (Sineta de Embarque, Caixinha de Música ou Rádio Imperial) para acelerar ambas continuamente.',
+    synergies: ['Sineta de Embarque', 'Caixinha de Música', 'Rádio Imperial de 1922']
   },
   caixinha_musica: {
     lore: '“Quando a tampa se abre, uma bailarina de latão gira sob a neblina, restaurando o fôlego e encantando peças irmãs.”',
     positioning: 'Posicione no centro de um tabuleiro de Relíquias para amplificar o poder dos vizinhos enquanto sustenta sua Essência.',
-    synergies: ['Bússola Quebrada', 'Vitrola Imperial', 'Sineta de Recepção']
+    synergies: ['Bússola de Agrimensor', 'Rádio Imperial de 1922', 'Sineta de Embarque']
   },
   vitrola_imperial: {
-    lore: '“O orgulho do vagão-salão de 1922. Cada relíquia antiga na mesa ressoa na sua corneta dourada.”',
+    lore: '“O orgulho do vagão-salão de 1922. Cada relíquia antiga sobre a mesa amplifica o sinal captado por suas válvulas até o vagão inteiro entrar em ressonância.”',
     positioning: 'Âncora principal do arquétipo Relíquia: quanto mais peças de Relíquia estiverem na mesa, mais devastador o disparo.',
-    synergies: ['Bússola Quebrada', 'Caixinha de Música', 'Sineta de Recepção', 'Sigilo do Eco']
+    synergies: ['Bússola de Agrimensor', 'Caixinha de Música', 'Sineta de Embarque', 'Sigilo do Eco']
   },
   lamina_latao: {
     lore: '“Um abridor de cartas afiado demais para papel. Corta o oponente em segundos — mas exige um tributo de sangue.”',
-    positioning: 'Altíssimo DPS por apenas 1 slot; combine com Cura (Frasco, Caixinha) ou Sigilo Sanguessuga para anular o custo.',
+    positioning: 'Altíssimo DPS por apenas peso ⚖1; combine com Cura (Frasco, Caixinha) ou Sigilo Sanguessuga para anular o custo.',
     synergies: ['Frasco de Lágrimas', 'Alicate de Almas', 'Sigilo Sanguessuga']
   },
   caldeira_instavel: {
-    lore: '“Válvulas rachadas cospem brasas para os dois lados da cabine. Quem domina o calor vence antes de virar cinzas.”',
+    lore: '“Um manômetro de latão rachado com a agulha travada no limite. Cospe brasas para os dois lados da mesa enquanto empurra as peças vizinhas à sobrecarga.”',
     positioning: 'Posicione entre peças rápidas de Chama ou Escudo (que absorve a auto-Chama) para explodir o oponente rapidamente.',
-    synergies: ['Lanterna de Neblina', 'Mala Diplomática (absorve a auto-Chama)', 'Órgão dos Suspiros']
+    synergies: ['Lanterna de Neblina', 'Mala Diplomática (absorve a auto-Chama)', 'Apito de Tubos da Locomotiva']
   },
   pacto_maquinista: {
     lore: '“Assinado com fuligem e sangue na cabine da locomotiva. Libera força brutal e frenesi global a um preço perigoso.”',
@@ -244,21 +244,21 @@ export const CARD_LORE_AND_TIPS = {
   ampulheta_vazia: {
     lore: '“Sem areia para correr, ela rouba segundos das peças vizinhas — mas esconde o segredo do Sigilo do Sifão.”',
     positioning: 'Guarde na Maleta até encontrar um Altar do Picotador e transfira o Sigilo do Sifão para um acelerador rápido.',
-    synergies: ['Relógio Parado', 'Sineta de Recepção', 'Altar do Picotador']
+    synergies: ['Relógio Parado', 'Sineta de Embarque', 'Altar do Picotador']
   },
   cinzeiro_prata: {
     lore: '“Cinzeiro de prata escurecida do fumódromo. Absorve fuligem e vapores antes que sufoquem o viajante.”',
-    positioning: 'Excelente peça de limpeza contra chefes de Chama/Miasma ou em conjunto com a Caldeira Instável.',
-    synergies: ['Caldeira Instável (limpa sua própria auto-Chama!)', 'Órgão dos Suspiros', 'Frasco de Lágrimas']
+    positioning: 'Excelente peça de limpeza contra chefes de Chama/Miasma ou em conjunto com o Manômetro da Caldeira.',
+    synergies: ['Manômetro da Caldeira (limpa sua própria auto-Chama!)', 'Apito de Tubos da Locomotiva', 'Frasco de Lágrimas']
   },
   diario_maquinista: {
     lore: '“Páginas manchadas de óleo que registram estações esquecidas. Mantém a postura e o fôlego do portador.”',
-    positioning: 'Âncora versátil de 2 slots para decks de Relíquia; combina Escudo constante com recuperação de Essência.',
-    synergies: ['Bússola Quebrada', 'Vitrola Imperial', 'Mala Diplomática']
+    positioning: 'Âncora versátil de peso ⚖2 para decks de Relíquia; combina Escudo constante com recuperação de Essência.',
+    synergies: ['Bússola de Agrimensor', 'Rádio Imperial de 1922', 'Mala Diplomática']
   },
   sinete_condutor: {
     lore: '“O carimbo pesado do Bilheteiro. Quando o oponente vacila abaixo de 40% de Essência, o golpe é impiedoso.”',
-    positioning: 'Finalizador de 2 slots: coloque ao lado de aceleradores ou com Sigilo do Eco para encerrar duelos longos.',
+    positioning: 'Finalizador de Carga ⚖2: coloque ao lado de aceleradores ou com Sigilo do Eco para encerrar duelos longos.',
     synergies: ['Relógio Parado', 'Candelabro Carmesim', 'Sigilo do Eco']
   }
 };
@@ -1473,5 +1473,54 @@ export function renderCardBackCanvas(options = {}) {
   ctx.fillText('— LINHA NOTURNA · 1924 —', cx, h - 66);
 
   return canvas;
+}
+
+/**
+ * Renders a square thumbnail (e.g. 64×64) for encounter/shop/altar cards using
+ * the card's dedicated .webp artwork when loaded, falling back to procedural
+ * woodcut art until the asset is ready.
+ */
+export function renderRelicThumbCanvas(canvas, def) {
+  if (!canvas || !def) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const w = canvas.width || 64;
+  const h = canvas.height || 64;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#140c0c';
+  ctx.fillRect(0, 0, w, h);
+
+  const loadedImg = getLoadedCardArt(def.id);
+  if (loadedImg && loadedImg.complete && loadedImg.naturalWidth > 0) {
+    const imgRatio = loadedImg.naturalWidth / loadedImg.naturalHeight;
+    const boxRatio = w / h;
+    let drawW = w;
+    let drawH = h;
+    let drawX = 0;
+    let drawY = 0;
+    if (imgRatio > boxRatio) {
+      drawW = drawH * imgRatio;
+      drawX = -(drawW - w) * 0.5;
+    } else {
+      drawH = drawW / imgRatio;
+      drawY = -(drawH - h) * 0.5;
+    }
+    ctx.drawImage(loadedImg, drawX, drawY, drawW, drawH);
+
+    // Subtle dark edge vignette + thin antique-brass inner border
+    const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.24, w * 0.5, h * 0.5, w * 0.68);
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, 'rgba(12, 6, 8, 0.55)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = 'rgba(212, 175, 99, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
+  } else {
+    drawRelicWoodcutArt(ctx, def.model, w * 0.5, h * 0.5, Math.min(w, h) * 0.40, def.accent);
+  }
 }
 

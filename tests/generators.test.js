@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { generateWagonMap } from '../src/mapGenerator.js';
 import { generateEnemyEncounter } from '../src/enemyGenerator.js';
-import { RELICS } from '../src/data.js';
+import { RELICS, MAX_BOARD_WEIGHT, getRelicWeight } from '../src/data.js';
 
 describe('Procedural Generators — Map & Enemy Encounters', () => {
   it('generates valid reachable maps with no double shops and rest/forge before boss', () => {
@@ -53,10 +53,12 @@ describe('Procedural Generators — Map & Enemy Encounters', () => {
 
       expect(enc.board.length).toBeGreaterThan(0);
       expect(enc.board.length).toBeLessThanOrEqual(5);
+      let totalWeight = 0;
       for (const entry of enc.board) {
         const def = RELICS[entry.id];
         expect(def).toBeDefined();
         expect(def.cursed).toBeFalsy();
+        totalWeight += getRelicWeight(def);
         expect(entry.slot).toBeGreaterThanOrEqual(0);
         expect(entry.slot + def.size).toBeLessThanOrEqual(5);
         for (let s = entry.slot; s < entry.slot + def.size; s++) {
@@ -64,10 +66,27 @@ describe('Procedural Generators — Map & Enemy Encounters', () => {
           occupied.add(s);
         }
       }
+      expect(totalWeight).toBeLessThanOrEqual(MAX_BOARD_WEIGHT);
 
       if (isElite) {
         expect(enc.board.some((e) => Boolean(e.sigil))).toBe(true);
       }
+    }
+  });
+
+  it('includes all 6 playable archetypes across generated Elites', () => {
+    const seen = new Set();
+    let seed = 0.01;
+    const rng = () => {
+      seed = (seed + 0.137) % 1;
+      return seed;
+    };
+    for (let i = 0; i < 60; i++) {
+      const enc = generateEnemyEncounter((i % 5) + 1, true, rng);
+      if (enc.archetype) seen.add(enc.archetype);
+    }
+    for (const arch of ['Chama', 'Miasma', 'Tempo', 'Armadura', 'Oculto', 'Relíquia']) {
+      expect(seen.has(arch)).toBe(true);
     }
   });
 });

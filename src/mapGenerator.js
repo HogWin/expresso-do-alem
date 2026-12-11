@@ -48,7 +48,7 @@ export const MAP_NODE_META = {
     type: 'pact',
     icon: '🎟',
     label: 'Pacto',
-    desc: 'Pacto do Bilhete — -1 marca por Relíquia 3-Slots Prata + 7 Óbolos.'
+    desc: 'Pacto do Bilhete — -1 marca por Relíquia Pesada (⚖3) Prata + 7 Óbolos.'
   },
   duel: {
     type: 'duel',
